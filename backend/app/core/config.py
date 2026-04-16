@@ -25,6 +25,30 @@ LOCAL_AUTH_TOKEN_PLACEHOLDERS = frozenset(
 )
 
 
+def _normalize_origin(raw: str) -> str:
+    origin = raw.strip().rstrip("/")
+    if not origin:
+        raise ValueError("CORS_ORIGINS entries must be non-empty http(s) origins.")
+    if origin == "*":
+        raise ValueError(
+            "CORS_ORIGINS must list explicit http(s) origins; wildcard '*' is not allowed.",
+        )
+
+    parsed = urlparse(origin)
+    scheme = parsed.scheme.lower()
+    if scheme in {"ws", "wss"}:
+        scheme = "https" if scheme == "wss" else "http"
+    if scheme not in {"http", "https"} or not parsed.netloc:
+        raise ValueError(
+            "CORS_ORIGINS entries must be absolute http(s) origins (for example https://app.example.com).",
+        )
+    if parsed.path not in {"", "/"} or parsed.params or parsed.query or parsed.fragment:
+        raise ValueError(
+            "CORS_ORIGINS entries must include origin only, without path, query, or fragment.",
+        )
+    return f"{scheme}://{parsed.netloc}"
+
+
 class Settings(BaseSettings):
     """Typed runtime configuration sourced from environment variables."""
 
@@ -118,6 +142,19 @@ class Settings(BaseSettings):
                 "BASE_URL must be an absolute http(s) URL (e.g. http://localhost:8000).",
             )
         self.base_url = base_url.rstrip("/")
+
+        if self.cors_origins.strip():
+            normalized_origins: list[str] = []
+            seen_origins: set[str] = set()
+            for raw_origin in self.cors_origins.split(","):
+                cleaned = raw_origin.strip()
+                if not cleaned:
+                    continue
+                normalized = _normalize_origin(cleaned)
+                if normalized not in seen_origins:
+                    normalized_origins.append(normalized)
+                    seen_origins.add(normalized)
+            self.cors_origins = ",".join(normalized_origins)
 
         # Rate-limit: fall back to rq_redis_url if using redis backend
         # with no explicit rate-limit URL. If both are blank, fail fast

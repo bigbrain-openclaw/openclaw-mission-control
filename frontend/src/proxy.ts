@@ -3,6 +3,7 @@ import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 
 import { isLikelyValidClerkPublishableKey } from "@/auth/clerkKey";
 import { AuthMode } from "@/auth/mode";
+import { buildReturnBackUrl } from "@/auth/returnBackUrl";
 
 const isClerkEnabled = () =>
   process.env.NEXT_PUBLIC_AUTH_MODE !== AuthMode.Local &&
@@ -18,18 +19,8 @@ function isClerkInternalPath(pathname: string): boolean {
   return pathname.startsWith("/_clerk") || pathname.startsWith("/v1/");
 }
 
-function requestOrigin(req: Request): string {
-  const forwardedProto = req.headers.get("x-forwarded-proto");
-  const forwardedHost = req.headers.get("x-forwarded-host");
-  const host = forwardedHost ?? req.headers.get("host");
-  const proto = forwardedProto ?? "http";
-  if (host) return `${proto}://${host}`;
-  return new URL(req.url).origin;
-}
-
 function returnBackUrlFor(req: Request): string {
-  const { pathname, search, hash } = new URL(req.url);
-  return `${requestOrigin(req)}${pathname}${search}${hash}`;
+  return buildReturnBackUrl(req);
 }
 
 export default isClerkEnabled()

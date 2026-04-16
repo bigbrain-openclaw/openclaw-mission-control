@@ -200,6 +200,36 @@ class TestWebhookHmacVerification:
         finally:
             await engine.dispose()
 
+
+def test_captured_headers_allowlists_safe_headers_and_redacts_signature_inputs() -> None:
+    request = type(
+        "RequestStub",
+        (),
+        {
+            "headers": {
+                "Content-Type": "application/json",
+                "User-Agent": "pytest",
+                "X-GitHub-Event": "push",
+                "X-Request-Id": "req-123",
+                "X-Custom-Thing": "keep-me-out",
+                "X-Signature": "sha256=secret",
+                "X-Auth-Token": "very-secret",
+            }
+        },
+    )()
+
+    captured = board_webhooks._captured_headers(
+        request,  # type: ignore[arg-type]
+        extra_redacted="X-Signature",
+    )
+
+    assert captured == {
+        "content-type": "application/json",
+        "user-agent": "pytest",
+        "x-github-event": "push",
+        "x-request-id": "req-123",
+    }
+
     @pytest.mark.asyncio
     async def test_webhook_with_secret_rejects_invalid_signature(
         self,

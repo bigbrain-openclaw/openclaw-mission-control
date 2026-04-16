@@ -9,7 +9,7 @@ Create Date: 2026-02-25 00:00:00.000000
 from __future__ import annotations
 
 import sqlalchemy as sa
-from alembic import op
+from alembic import context, op
 
 
 # revision identifiers, used by Alembic.
@@ -20,6 +20,18 @@ depends_on = None
 
 
 def upgrade() -> None:
+    if context.is_offline_mode():
+        op.add_column(
+            "boards",
+            sa.Column(
+                "comment_required_for_review",
+                sa.Boolean(),
+                nullable=False,
+                server_default=sa.false(),
+            ),
+        )
+        return
+
     bind = op.get_bind()
     inspector = sa.inspect(bind)
     board_columns = {column["name"] for column in inspector.get_columns("boards")}
@@ -36,6 +48,10 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    if context.is_offline_mode():
+        op.drop_column("boards", "comment_required_for_review")
+        return
+
     bind = op.get_bind()
     inspector = sa.inspect(bind)
     board_columns = {column["name"] for column in inspector.get_columns("boards")}

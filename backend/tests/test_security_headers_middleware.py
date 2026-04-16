@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-import pytest
+import asyncio
+
 from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.testclient import TestClient
@@ -8,40 +9,45 @@ from fastapi.testclient import TestClient
 from app.core.security_headers import SecurityHeadersMiddleware
 
 
-@pytest.mark.asyncio
-async def test_security_headers_middleware_passes_through_non_http_scope() -> None:
-    called = False
+def test_security_headers_middleware_passes_through_non_http_scope() -> None:
+    async def run() -> bool:
+        called = False
 
-    async def app(scope, receive, send):  # type: ignore[no-untyped-def]
-        _ = receive
-        _ = send
-        nonlocal called
-        called = scope["type"] == "websocket"
+        async def app(scope, receive, send):  # type: ignore[no-untyped-def]
+            _ = receive
+            _ = send
+            nonlocal called
+            called = scope["type"] == "websocket"
 
-    middleware = SecurityHeadersMiddleware(app, x_frame_options="SAMEORIGIN")
-    await middleware({"type": "websocket", "headers": []}, lambda: None, lambda _: None)
+        middleware = SecurityHeadersMiddleware(app, x_frame_options="SAMEORIGIN")
+        await middleware({"type": "websocket", "headers": []}, lambda: None, lambda _: None)
+        return called
 
-    assert called is True
+    assert asyncio.run(run()) is True
 
 
-@pytest.mark.asyncio
-async def test_security_headers_middleware_appends_lowercase_raw_header_names() -> None:
-    sent_messages: list[dict[str, object]] = []
+def test_security_headers_middleware_appends_lowercase_raw_header_names() -> None:
+    async def run() -> list[dict[str, object]]:
+        sent_messages: list[dict[str, object]] = []
 
-    async def app(scope, receive, send):  # type: ignore[no-untyped-def]
-        _ = scope
-        _ = receive
-        await send({"type": "http.response.start", "status": 200, "headers": []})
-        await send({"type": "http.response.body", "body": b"", "more_body": False})
+        async def app(scope, receive, send):  # type: ignore[no-untyped-def]
+            _ = scope
+            _ = receive
+            await send({"type": "http.response.start", "status": 200, "headers": []})
+            await send({"type": "http.response.body", "body": b"", "more_body": False})
 
-    async def capture(message):  # type: ignore[no-untyped-def]
-        sent_messages.append(message)
+        async def capture(message):  # type: ignore[no-untyped-def]
+            sent_messages.append(message)
 
-    middleware = SecurityHeadersMiddleware(app, x_frame_options="SAMEORIGIN")
-    await middleware(
-        {"type": "http", "method": "GET", "path": "/", "headers": []}, lambda: None, capture
-    )
+        middleware = SecurityHeadersMiddleware(app, x_frame_options="SAMEORIGIN")
+        await middleware(
+            {"type": "http", "method": "GET", "path": "/", "headers": []},
+            lambda: None,
+            capture,
+        )
+        return sent_messages
 
+    sent_messages = asyncio.run(run())
     response_start = next(
         message for message in sent_messages if message.get("type") == "http.response.start"
     )

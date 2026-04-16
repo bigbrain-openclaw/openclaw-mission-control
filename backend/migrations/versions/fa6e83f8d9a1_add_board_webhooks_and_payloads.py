@@ -9,7 +9,7 @@ Create Date: 2026-02-13 00:10:00.000000
 from __future__ import annotations
 
 import sqlalchemy as sa
-from alembic import op
+from alembic import context, op
 
 # revision identifiers, used by Alembic.
 revision = "fa6e83f8d9a1"
@@ -24,6 +24,56 @@ def _index_names(inspector: sa.Inspector, table_name: str) -> set[str]:
 
 def upgrade() -> None:
     """Create board webhook and payload capture tables."""
+    if context.is_offline_mode():
+        op.create_table(
+            "board_webhooks",
+            sa.Column("id", sa.Uuid(), nullable=False),
+            sa.Column("board_id", sa.Uuid(), nullable=False),
+            sa.Column("description", sa.String(), nullable=False),
+            sa.Column("enabled", sa.Boolean(), nullable=False),
+            sa.Column("created_at", sa.DateTime(), nullable=False),
+            sa.Column("updated_at", sa.DateTime(), nullable=False),
+            sa.ForeignKeyConstraint(["board_id"], ["boards.id"]),
+            sa.PrimaryKeyConstraint("id"),
+        )
+        op.create_index("ix_board_webhooks_board_id", "board_webhooks", ["board_id"])
+        op.create_index("ix_board_webhooks_enabled", "board_webhooks", ["enabled"])
+        op.create_table(
+            "board_webhook_payloads",
+            sa.Column("id", sa.Uuid(), nullable=False),
+            sa.Column("board_id", sa.Uuid(), nullable=False),
+            sa.Column("webhook_id", sa.Uuid(), nullable=False),
+            sa.Column("payload", sa.JSON(), nullable=True),
+            sa.Column("headers", sa.JSON(), nullable=True),
+            sa.Column("source_ip", sa.String(), nullable=True),
+            sa.Column("content_type", sa.String(), nullable=True),
+            sa.Column("received_at", sa.DateTime(), nullable=False),
+            sa.ForeignKeyConstraint(["board_id"], ["boards.id"]),
+            sa.ForeignKeyConstraint(["webhook_id"], ["board_webhooks.id"]),
+            sa.PrimaryKeyConstraint("id"),
+        )
+        op.create_index(
+            "ix_board_webhook_payloads_board_id",
+            "board_webhook_payloads",
+            ["board_id"],
+        )
+        op.create_index(
+            "ix_board_webhook_payloads_webhook_id",
+            "board_webhook_payloads",
+            ["webhook_id"],
+        )
+        op.create_index(
+            "ix_board_webhook_payloads_received_at",
+            "board_webhook_payloads",
+            ["received_at"],
+        )
+        op.create_index(
+            "ix_board_webhook_payloads_board_webhook_received_at",
+            "board_webhook_payloads",
+            ["board_id", "webhook_id", "received_at"],
+        )
+        return
+
     bind = op.get_bind()
     inspector = sa.inspect(bind)
 
@@ -93,6 +143,29 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Drop board webhook and payload capture tables."""
+    if context.is_offline_mode():
+        op.drop_index(
+            "ix_board_webhook_payloads_board_webhook_received_at",
+            table_name="board_webhook_payloads",
+        )
+        op.drop_index(
+            "ix_board_webhook_payloads_received_at",
+            table_name="board_webhook_payloads",
+        )
+        op.drop_index(
+            "ix_board_webhook_payloads_webhook_id",
+            table_name="board_webhook_payloads",
+        )
+        op.drop_index(
+            "ix_board_webhook_payloads_board_id",
+            table_name="board_webhook_payloads",
+        )
+        op.drop_table("board_webhook_payloads")
+        op.drop_index("ix_board_webhooks_enabled", table_name="board_webhooks")
+        op.drop_index("ix_board_webhooks_board_id", table_name="board_webhooks")
+        op.drop_table("board_webhooks")
+        return
+
     bind = op.get_bind()
     inspector = sa.inspect(bind)
 

@@ -1,6 +1,7 @@
 import { CalendarClock, UserCircle } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import type { TaskRoadmapSummary } from "@/lib/mission-control-roadmap-fields";
 
 type TaskStatus = "inbox" | "in_progress" | "review" | "done";
 
@@ -18,6 +19,7 @@ interface TaskCardProps {
   onClick?: () => void;
   draggable?: boolean;
   isDragging?: boolean;
+  roadmapSummary?: TaskRoadmapSummary | null;
   onDragStart?: (event: React.DragEvent<HTMLDivElement>) => void;
   onDragEnd?: (event: React.DragEvent<HTMLDivElement>) => void;
 }
@@ -33,6 +35,7 @@ export function TaskCard({
   tags = [],
   isBlocked = false,
   blockedByCount = 0,
+  roadmapSummary,
   onClick,
   draggable = false,
   isDragging = false,
@@ -66,6 +69,40 @@ export function TaskCard({
 
   const priorityLabel = priority ? priority.toUpperCase() : "MEDIUM";
   const visibleTags = tags.slice(0, 3);
+  const verificationTone = (value?: string | null) => {
+    const normalized = value?.trim().toLowerCase() ?? "";
+    if (!normalized) return "bg-slate-100 text-slate-600";
+    if (normalized.includes("independent") || normalized.includes("verified")) {
+      return "bg-emerald-100 text-emerald-700";
+    }
+    if (normalized.includes("partial") || normalized.includes("review")) {
+      return "bg-amber-100 text-amber-700";
+    }
+    if (normalized.includes("unverified")) {
+      return "bg-rose-100 text-rose-700";
+    }
+    return "bg-slate-100 text-slate-600";
+  };
+  const roadmapTone = (value?: string | null) => {
+    const normalized = value?.trim().toLowerCase() ?? "";
+    if (normalized === "active") return "bg-indigo-100 text-indigo-700";
+    if (normalized === "blocked") return "bg-rose-100 text-rose-700";
+    if (normalized === "completed") return "bg-emerald-100 text-emerald-700";
+    if (normalized === "candidate") return "bg-slate-100 text-slate-700";
+    return "bg-slate-100 text-slate-600";
+  };
+  const recoveryTone = (value?: string | null) => {
+    const normalized = value?.trim().toLowerCase() ?? "";
+    if (!normalized) return "bg-slate-100 text-slate-600";
+    if (normalized.includes("safe")) return "bg-emerald-100 text-emerald-700";
+    if (normalized.includes("review") || normalized.includes("bounded")) {
+      return "bg-amber-100 text-amber-700";
+    }
+    if (normalized.includes("reopen") || normalized.includes("blocked")) {
+      return "bg-rose-100 text-rose-700";
+    }
+    return "bg-slate-100 text-slate-600";
+  };
 
   return (
     <div
@@ -175,6 +212,108 @@ export function TaskCard({
           </div>
         ) : null}
       </div>
+      {roadmapSummary?.hasAny ? (
+        <div className="mt-3 space-y-2 border-t border-slate-100 pt-3 text-[11px] text-slate-600">
+          {roadmapSummary.hasExecution ? (
+            <div className="space-y-1.5">
+              <p className="font-semibold uppercase tracking-wide text-slate-500">
+                Execution
+              </p>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {roadmapSummary.execution.verificationStatus ? (
+                  <span
+                    className={cn(
+                      "inline-flex items-center rounded-full px-2 py-1 text-[10px] font-semibold uppercase tracking-wide",
+                      verificationTone(
+                        roadmapSummary.execution.verificationStatus,
+                      ),
+                    )}
+                  >
+                    {roadmapSummary.execution.verificationStatus}
+                  </span>
+                ) : null}
+                {roadmapSummary.execution.owner ? (
+                  <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-700">
+                    Owner: {roadmapSummary.execution.owner}
+                  </span>
+                ) : null}
+                {roadmapSummary.execution.nextOwner ? (
+                  <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-700">
+                    Next: {roadmapSummary.execution.nextOwner}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+          {(roadmapSummary.hasCheckpoint || roadmapSummary.hasRecovery) ? (
+            <div className="space-y-1.5">
+              <p className="font-semibold uppercase tracking-wide text-slate-500">
+                Checkpoint & recovery
+              </p>
+              <div className="space-y-1 text-[11px] text-slate-600">
+                {roadmapSummary.checkpoint.checkpointFile ? (
+                  <p>
+                    <span className="font-semibold text-slate-700">Checkpoint:</span>{" "}
+                    {roadmapSummary.checkpoint.checkpointFile}
+                  </p>
+                ) : null}
+                {roadmapSummary.checkpoint.resumePoint ? (
+                  <p>
+                    <span className="font-semibold text-slate-700">Resume:</span>{" "}
+                    {roadmapSummary.checkpoint.resumePoint}
+                  </p>
+                ) : null}
+                {roadmapSummary.recovery.status ? (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={cn(
+                        "inline-flex items-center rounded-full px-2 py-1 text-[10px] font-semibold uppercase tracking-wide",
+                        recoveryTone(roadmapSummary.recovery.status),
+                      )}
+                    >
+                      {roadmapSummary.recovery.status}
+                    </span>
+                    {roadmapSummary.recovery.trustScore !== null ? (
+                      <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                        Trust {roadmapSummary.recovery.trustScore}
+                      </span>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+          {roadmapSummary.hasRoadmap ? (
+            <div className="space-y-1.5">
+              <p className="font-semibold uppercase tracking-wide text-slate-500">
+                Roadmap queue
+              </p>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {roadmapSummary.roadmap.queueStatus ? (
+                  <span
+                    className={cn(
+                      "inline-flex items-center rounded-full px-2 py-1 text-[10px] font-semibold uppercase tracking-wide",
+                      roadmapTone(roadmapSummary.roadmap.queueStatus),
+                    )}
+                  >
+                    {roadmapSummary.roadmap.queueStatus}
+                  </span>
+                ) : null}
+                {roadmapSummary.roadmap.leverageScore !== null ? (
+                  <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-700">
+                    Leverage {roadmapSummary.roadmap.leverageScore}
+                  </span>
+                ) : null}
+                {roadmapSummary.roadmap.costScore !== null ? (
+                  <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-700">
+                    Cost {roadmapSummary.roadmap.costScore}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

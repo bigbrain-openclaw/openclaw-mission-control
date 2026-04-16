@@ -102,7 +102,7 @@ The config below is your provided baseline, normalized into valid JSON.
   "channels": {
     "defaults": {
       "heartbeat": {
-        "showOk": true,
+        "showOk": false,
         "showAlerts": true,
         "useIndicator": true
       }
@@ -246,6 +246,14 @@ Controls how conversation history is compacted and protected against token overf
 - `mode: "safeguard"`: conservative compaction strategy.
 - `reserveTokensFloor`: hard reserve to avoid running context to exhaustion.
 - `memoryFlush`: pre-compaction memory checkpoint behavior.
+
+#### `channels.defaults.heartbeat`
+
+Default heartbeat visibility should follow a quiet-success posture.
+
+- `showOk: false`: suppress routine success chatter like `HEARTBEAT_OK` by default.
+- `showAlerts: true`: still surface meaningful alerts.
+- `useIndicator: true`: keep lightweight visual state when supported.
 
 `memoryFlush` keys:
 

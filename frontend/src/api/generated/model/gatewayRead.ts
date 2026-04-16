@@ -12,10 +12,11 @@ export interface GatewayRead {
   allow_insecure_tls?: boolean;
   created_at: string;
   disable_device_pairing?: boolean;
+  /** Whether a gateway token is configured without exposing its value. */
+  readonly has_token: boolean;
   id: string;
   name: string;
   organization_id: string;
-  token?: string | null;
   updated_at: string;
   url: string;
   workspace_root: string;

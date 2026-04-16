@@ -14,8 +14,12 @@ from app.core.auth import AuthContext, get_auth_context
 from app.db.session import get_session
 from app.schemas.agents import (
     AgentCreate,
+    AgentExpertPreviewRequest,
+    AgentExpertPreviewResponse,
     AgentHeartbeat,
     AgentHeartbeatCreate,
+    AgentPersonaMatchRequest,
+    AgentPersonaMatchResponse,
     AgentRead,
     AgentUpdate,
 )
@@ -101,6 +105,28 @@ async def create_agent(
     """Create and provision an agent."""
     service = AgentLifecycleService(session)
     return await service.create_agent(payload=payload, actor=actor)
+
+
+@router.post("/persona-match", response_model=AgentPersonaMatchResponse)
+async def match_agent_personas(
+    payload: AgentPersonaMatchRequest,
+    session: AsyncSession = SESSION_DEP,
+    actor: ActorContext = ACTOR_DEP,
+) -> AgentPersonaMatchResponse:
+    """Return best-fit expert personas for a proposed agent description."""
+    service = AgentLifecycleService(session)
+    return await service.match_agent_personas(payload=payload, actor=actor)
+
+
+@router.post("/preview-expert-seed", response_model=AgentExpertPreviewResponse)
+async def preview_expert_seed(
+    payload: AgentExpertPreviewRequest,
+    session: AsyncSession = SESSION_DEP,
+    actor: ActorContext = ACTOR_DEP,
+) -> AgentExpertPreviewResponse:
+    """Preview the workspace docs and resolved payload for expert-seeded agent creation."""
+    service = AgentLifecycleService(session)
+    return await service.preview_expert_seed(payload=payload, actor=actor)
 
 
 @router.get("/{agent_id}", response_model=AgentRead)

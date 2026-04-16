@@ -7,6 +7,7 @@ BACKEND_DIR := backend
 FRONTEND_DIR := frontend
 
 NODE_WRAP := bash scripts/with_node.sh
+UV_RUN_BACKEND_DEV := uv run --extra dev
 
 .PHONY: help
 help: ## Show available targets
@@ -35,8 +36,8 @@ format: backend-format frontend-format ## Format backend + frontend
 
 .PHONY: backend-format
 backend-format: ## Format backend (isort + black)
-	cd $(BACKEND_DIR) && uv run isort .
-	cd $(BACKEND_DIR) && uv run black .
+	cd $(BACKEND_DIR) && $(UV_RUN_BACKEND_DEV) isort .
+	cd $(BACKEND_DIR) && $(UV_RUN_BACKEND_DEV) black .
 
 .PHONY: frontend-format
 frontend-format: frontend-tooling ## Format frontend (prettier)
@@ -47,8 +48,8 @@ format-check: backend-format-check frontend-format-check ## Check formatting (no
 
 .PHONY: backend-format-check
 backend-format-check: ## Check backend formatting (isort + black)
-	cd $(BACKEND_DIR) && uv run isort . --check-only --diff
-	cd $(BACKEND_DIR) && uv run black . --check --diff
+	cd $(BACKEND_DIR) && $(UV_RUN_BACKEND_DEV) isort . --check-only --diff
+	cd $(BACKEND_DIR) && $(UV_RUN_BACKEND_DEV) black . --check --diff
 
 .PHONY: frontend-format-check
 frontend-format-check: frontend-tooling ## Check frontend formatting (prettier)
@@ -59,7 +60,7 @@ lint: backend-lint frontend-lint docs-lint ## Lint backend + frontend + docs
 
 .PHONY: backend-lint
 backend-lint: backend-format-check backend-typecheck ## Lint backend (isort/black checks + flake8 + mypy)
-	cd $(BACKEND_DIR) && uv run flake8 --config .flake8
+	cd $(BACKEND_DIR) && $(UV_RUN_BACKEND_DEV) flake8 --config .flake8
 
 .PHONY: frontend-lint
 frontend-lint: frontend-tooling ## Lint frontend (eslint)
@@ -70,7 +71,7 @@ typecheck: backend-typecheck frontend-typecheck ## Typecheck backend + frontend
 
 .PHONY: backend-typecheck
 backend-typecheck: ## Typecheck backend (mypy --strict)
-	cd $(BACKEND_DIR) && uv run mypy
+	cd $(BACKEND_DIR) && $(UV_RUN_BACKEND_DEV) mypy
 
 .PHONY: frontend-typecheck
 frontend-typecheck: frontend-tooling ## Typecheck frontend (tsc)
@@ -80,14 +81,14 @@ frontend-typecheck: frontend-tooling ## Typecheck frontend (tsc)
 test: backend-test frontend-test ## Run tests
 
 .PHONY: backend-test
-backend-test: ## Backend tests (pytest)
-	cd $(BACKEND_DIR) && uv run pytest
+backend-test: ## Backend acceptance tests (project-managed dev env, not bare global pytest)
+	cd $(BACKEND_DIR) && $(UV_RUN_BACKEND_DEV) pytest
 
 .PHONY: backend-coverage
-backend-coverage: ## Backend tests with coverage gate (scoped 100% stmt+branch on selected modules)
+backend-coverage: ## Backend coverage gate in project-managed dev env (acceptance path, not bare pytest fallback)
 	# Policy: enforce 100% coverage only for the explicitly scoped, unit-testable backend modules.
 	# Rationale: overall API/DB coverage is currently low; we will expand the scope as we add tests.
-	cd $(BACKEND_DIR) && uv run pytest \
+	cd $(BACKEND_DIR) && $(UV_RUN_BACKEND_DEV) pytest \
 		--cov=app.core.error_handling \
 		--cov=app.services.mentions \
 		--cov-branch \

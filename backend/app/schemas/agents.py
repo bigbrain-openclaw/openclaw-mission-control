@@ -126,6 +126,103 @@ class AgentBase(SQLModel):
 class AgentCreate(AgentBase):
     """Payload for creating a new agent."""
 
+    seed_id: UUID | None = Field(
+        default=None,
+        description=(
+            "Optional preallocated agent id used to keep previewed workspace paths "
+            "stable through final creation."
+        ),
+    )
+
+
+class AgentPersonaMatchRequest(SQLModel):
+    """Input for expert-persona recommendation during agent creation."""
+
+    board_id: UUID | None = Field(
+        default=None,
+        description="Optional board scope for authorization checks.",
+    )
+    description: NonEmptyStr = Field(
+        description="Freeform description of the agent the user wants to create.",
+    )
+    limit: int = Field(default=4, ge=1, le=8)
+
+
+class AgentPersonaSuggestion(SQLModel):
+    """One expert persona suggestion returned by matching."""
+
+    path: str
+    relative_path: str
+    category: str
+    slug: str
+    name: str
+    description: str
+    emoji: str
+    vibe: str
+    color: str
+    score: int
+    reason: str
+    matched_terms: list[str] = Field(default_factory=list)
+
+
+class AgentPersonaMatchResponse(SQLModel):
+    """Expert persona recommendations for an agent description."""
+
+    items: list[AgentPersonaSuggestion] = Field(default_factory=list)
+
+
+class AgentPreviewDoc(SQLModel):
+    """Single rendered document preview for expert onboarding."""
+
+    name: str
+    content: str
+
+
+class AgentExpertSeedCreatePayload(SQLModel):
+    """Resolved create-payload fields produced by expert onboarding preview."""
+
+    seed_id: UUID
+    identity_profile: dict[str, str] | None = None
+    identity_template: str | None = None
+    soul_template: str | None = None
+
+
+class AgentExpertPreviewRequest(SQLModel):
+    """Input for previewing expert-seeded agent workspace files."""
+
+    board_id: UUID | None = Field(
+        default=None,
+        description="Board scope for the preview and final agent creation.",
+    )
+    name: NonEmptyStr
+    description: NonEmptyStr
+    persona_path: NonEmptyStr
+    seed_id: UUID | None = Field(
+        default=None,
+        description="Optional preview id reused later during create.",
+    )
+    heartbeat_config: dict[str, Any] | None = Field(
+        default=None,
+        description="Optional heartbeat policy to carry into the previewed payload.",
+    )
+
+    @field_validator("persona_path", mode="before")
+    @classmethod
+    def normalize_persona_path(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+
+class AgentExpertPreviewResponse(SQLModel):
+    """Preview response for expert-seeded agent creation."""
+
+    seed_id: UUID
+    workspace_path: str
+    persona: AgentPersonaSuggestion
+    docs: list[AgentPreviewDoc] = Field(default_factory=list)
+    create_payload: AgentExpertSeedCreatePayload
+
 
 class AgentUpdate(SQLModel):
     """Payload for patching an existing agent."""

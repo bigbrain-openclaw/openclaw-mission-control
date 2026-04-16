@@ -28,6 +28,7 @@ TaskCustomFieldType = Literal[
     "json",
 ]
 TaskCustomFieldUiVisibility = Literal["always", "if_set", "hidden"]
+RoadmapFieldPackSyncAction = Literal["created", "extended", "already_covered"]
 STRING_FIELD_TYPES: set[str] = {"text", "text_long", "date", "date_time", "url"}
 TASK_CUSTOM_FIELD_TYPE_ALIASES: dict[str, TaskCustomFieldType] = {
     "text": "text",
@@ -289,6 +290,61 @@ class TaskCustomFieldValuesPayload(SQLModel):
     """Payload for setting all custom-field values at once."""
 
     custom_field_values: TaskCustomFieldValues = Field(default_factory=dict)
+
+
+class RoadmapFieldPackSyncFieldResult(SQLModel):
+    """One roadmap-pack sync result for a specific field preset."""
+
+    field_key: str
+    definition_id: UUID
+    action: RoadmapFieldPackSyncAction
+    added_board_ids: list[UUID] = Field(default_factory=list)
+
+
+class RoadmapFieldPackSyncRead(SQLModel):
+    """Summary returned after syncing the Mission Control roadmap field pack."""
+
+    board_ids: list[UUID] = Field(default_factory=list)
+    created: int = 0
+    extended: int = 0
+    already_covered: int = 0
+    total: int = 0
+    results: list[RoadmapFieldPackSyncFieldResult] = Field(default_factory=list)
+
+
+class RoadmapQueueBoardRead(SQLModel):
+    """Compact board metadata returned with aggregated roadmap queue items."""
+
+    id: UUID
+    name: str
+
+
+class RoadmapQueueTaskRead(SQLModel):
+    """Compact task payload for the organization-level roadmap queue."""
+
+    id: UUID
+    board_id: UUID | None
+    title: str
+    description: str | None = None
+    status: str
+    priority: str
+    created_at: datetime
+    updated_at: datetime
+    custom_field_values: TaskCustomFieldValues = Field(default_factory=dict)
+
+
+class RoadmapQueueEntryRead(SQLModel):
+    """One organization-level roadmap queue entry."""
+
+    board: RoadmapQueueBoardRead
+    task: RoadmapQueueTaskRead
+
+
+class RoadmapQueueRead(SQLModel):
+    """Aggregated roadmap queue payload across all boards in the organization."""
+
+    boards: list[RoadmapQueueBoardRead] = Field(default_factory=list)
+    items: list[RoadmapQueueEntryRead] = Field(default_factory=list)
 
 
 def _parse_iso_datetime(value: str) -> datetime:

@@ -244,6 +244,18 @@ export function BoardOnboardingChat({
   }, [boardId]);
 
   useEffect(() => {
+    setSession(null);
+    setError(null);
+    setAwaitingAssistantFingerprint(null);
+    setAwaitingKind(null);
+    setLastSubmittedAnswer(null);
+    setSelectedOptions([]);
+    setOtherText("");
+    setExtraContext("");
+    setExtraContextOpen(false);
+  }, [boardId]);
+
+  useEffect(() => {
     void startSession();
   }, [startSession]);
 

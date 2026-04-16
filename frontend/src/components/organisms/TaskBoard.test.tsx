@@ -18,7 +18,7 @@ const buildTask = (overrides: Partial<Task> = {}): Task => ({
 });
 
 describe("TaskBoard", () => {
-  it("uses a mobile-first stacked layout (no horizontal scroll) with responsive kanban columns on larger screens", () => {
+  it("uses a mobile-first stacked layout (no horizontal scroll) with responsive kanban columns on wider screens", () => {
     render(
       <TaskBoard
         tasks={[
@@ -35,12 +35,12 @@ describe("TaskBoard", () => {
     const board = screen.getByTestId("task-board");
 
     expect(board.className).toContain("overflow-x-hidden");
-    expect(board.className).toContain("sm:overflow-x-auto");
+    expect(board.className).toContain("xl:overflow-x-auto");
     expect(board.className).toContain("grid-cols-1");
-    expect(board.className).toContain("sm:grid-flow-col");
+    expect(board.className).toContain("xl:grid-flow-col");
   });
 
-  it("only sticks column headers on larger screens (avoids weird stacked sticky headers on mobile)", () => {
+  it("only sticks column headers on wider screens (avoids weird stacked sticky headers on narrower layouts)", () => {
     render(
       <TaskBoard
         tasks={[
@@ -57,8 +57,8 @@ describe("TaskBoard", () => {
     const header = screen
       .getByRole("heading", { name: "Inbox" })
       .closest(".column-header");
-    expect(header?.className).toContain("sm:sticky");
-    expect(header?.className).toContain("sm:top-0");
+    expect(header?.className).toContain("xl:sticky");
+    expect(header?.className).toContain("xl:top-0");
     // Ensure we didn't accidentally keep unscoped sticky behavior.
     expect(header?.className).not.toContain("sticky top-0");
   });

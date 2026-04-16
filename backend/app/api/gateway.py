@@ -35,6 +35,7 @@ BOARD_ID_QUERY = Query(default=None)
 
 def _query_to_resolve_input(
     board_id: str | None = Query(default=None),
+    gateway_id: str | None = Query(default=None),
     gateway_url: str | None = Query(default=None),
     gateway_token: str | None = Query(default=None),
     gateway_disable_device_pairing: bool | None = Query(default=None),
@@ -42,6 +43,7 @@ def _query_to_resolve_input(
 ) -> GatewayResolveQuery:
     return GatewaySessionService.to_resolve_query(
         board_id=board_id,
+        gateway_id=gateway_id,
         gateway_url=gateway_url,
         gateway_token=gateway_token,
         gateway_disable_device_pairing=gateway_disable_device_pairing,

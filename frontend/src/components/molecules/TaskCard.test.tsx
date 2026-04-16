@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { TaskCard } from "./TaskCard";
+import { parseTaskRoadmapSummary } from "@/lib/mission-control-roadmap-fields";
 
 describe("TaskCard", () => {
   it("renders title, assignee, and due date", () => {
@@ -63,5 +64,40 @@ describe("TaskCard", () => {
       key: " ",
     });
     expect(onClick).toHaveBeenCalledTimes(3);
+  });
+
+  it("renders roadmap execution, checkpoint, recovery, and queue summaries when provided", () => {
+    render(
+      <TaskCard
+        title="Roadmap block"
+        roadmapSummary={
+          parseTaskRoadmapSummary({
+            execution_owner: "BigBrain",
+            verification_status: "Independently verified",
+            next_owner: "Operator",
+            checkpoint_file: "memory/checkpoints/2026-04-16.md",
+            resume_point: "Run full regression suite",
+            recovery_status: "Review before continue",
+            recovery_trust_score: 7,
+            roadmap_queue_status: "Active",
+            leverage_score: 9,
+            cost_score: 3,
+          })
+        }
+      />,
+    );
+
+    expect(screen.getByText("Execution")).toBeInTheDocument();
+    expect(screen.getByText(/Independently verified/i)).toBeInTheDocument();
+    expect(screen.getByText(/Owner: BigBrain/i)).toBeInTheDocument();
+    expect(screen.getByText(/Next: Operator/i)).toBeInTheDocument();
+    expect(screen.getByText("Checkpoint & recovery")).toBeInTheDocument();
+    expect(screen.getByText(/memory\/checkpoints\/2026-04-16.md/i)).toBeInTheDocument();
+    expect(screen.getByText(/Review before continue/i)).toBeInTheDocument();
+    expect(screen.getByText(/Trust 7/i)).toBeInTheDocument();
+    expect(screen.getByText("Roadmap queue")).toBeInTheDocument();
+    expect(screen.getByText(/^Active$/i)).toBeInTheDocument();
+    expect(screen.getByText(/Leverage 9/i)).toBeInTheDocument();
+    expect(screen.getByText(/Cost 3/i)).toBeInTheDocument();
   });
 });

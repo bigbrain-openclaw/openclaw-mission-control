@@ -37,7 +37,6 @@ from app.services.board_group_snapshot import build_board_group_snapshot
 from app.services.board_lifecycle import delete_board as delete_board_service
 from app.services.board_snapshot import build_board_snapshot
 from app.services.openclaw.gateway_dispatch import GatewayDispatchService
-from app.services.openclaw.gateway_rpc import GatewayConfig as GatewayClientConfig
 from app.services.openclaw.gateway_rpc import OpenClawGatewayError
 from app.services.organizations import OrganizationContext, board_access_filter
 
@@ -276,30 +275,6 @@ async def _notify_agents_on_board_group_change(
     if not agents:
         return
 
-    config_by_board_id: dict[UUID, GatewayClientConfig] = {}
-    for group_board in board_by_id.values():
-        config = await dispatch.optional_gateway_config_for_board(group_board)
-        if config is None:
-            logger.warning(
-                "board.group.%s.notify_skipped board_id=%s group_id=%s target_board_id=%s "
-                "reason=no_gateway_config",
-                action,
-                board.id,
-                group.id,
-                group_board.id,
-            )
-            continue
-        config_by_board_id[group_board.id] = config
-
-    if not config_by_board_id:
-        logger.warning(
-            "board.group.%s.notify_skipped board_id=%s group_id=%s reason=no_gateway_config_any_board",
-            action,
-            board.id,
-            group.id,
-        )
-        return
-
     message_by_board_id = {
         recipient_board_id: _board_group_change_message(
             action=action,
@@ -316,26 +291,21 @@ async def _notify_agents_on_board_group_change(
     skipped_missing_config = 0
     skipped_missing_board = 0
     for agent in agents:
-        if not agent.openclaw_session_id:
-            skipped_missing_session += 1
-            continue
         if agent.board_id is None:
             skipped_missing_board += 1
             continue
-        config = config_by_board_id.get(agent.board_id)
         message = message_by_board_id.get(agent.board_id)
         recipient_board = board_by_id.get(agent.board_id)
-        if config is None or message is None or recipient_board is None:
+        if message is None or recipient_board is None:
             skipped_missing_config += 1
             continue
-        error = await dispatch.try_send_agent_message(
-            session_key=agent.openclaw_session_id,
-            config=config,
-            agent_name=agent.name,
+        result = await dispatch.try_send_board_agent_message(
+            recipient_board,
+            agent=agent,
             message=message,
             deliver=False,
         )
-        if error is None:
+        if result.delivered:
             notified += 1
             record_activity(
                 session,
@@ -347,6 +317,10 @@ async def _notify_agents_on_board_group_change(
                 agent_id=agent.id,
                 board_id=recipient_board.id,
             )
+        elif result.skip_reason == "missing_session":
+            skipped_missing_session += 1
+        elif result.skip_reason == "missing_gateway_config":
+            skipped_missing_config += 1
         else:
             failed += 1
             record_activity(
@@ -354,7 +328,7 @@ async def _notify_agents_on_board_group_change(
                 event_type=f"board.group.{action}.notify_failed",
                 message=(
                     f"Board-group {action} notify failed for {agent.name} on board "
-                    f"{recipient_board.name}: {error}"
+                    f"{recipient_board.name}: {result.error}"
                 ),
                 agent_id=agent.id,
                 board_id=recipient_board.id,
@@ -420,24 +394,20 @@ async def _notify_lead_on_board_update(
         .filter(col(Agent.is_board_lead).is_(True))
         .first(session)
     )
-    if lead is None or not lead.openclaw_session_id:
+    if lead is None:
         return
     dispatch = GatewayDispatchService(session)
-    config = await dispatch.optional_gateway_config_for_board(board)
-    if config is None:
-        return
     message = _board_update_message(
         board=board,
         changed_fields=changed_fields,
     )
-    error = await dispatch.try_send_agent_message(
-        session_key=lead.openclaw_session_id,
-        config=config,
-        agent_name=lead.name,
+    result = await dispatch.try_send_board_agent_message(
+        board,
+        agent=lead,
         message=message,
         deliver=False,
     )
-    if error is None:
+    if result.delivered:
         record_activity(
             session,
             event_type="board.lead_notified",
@@ -445,14 +415,16 @@ async def _notify_lead_on_board_update(
             agent_id=lead.id,
             board_id=board.id,
         )
-    else:
+    elif result.attempted and result.error is not None:
         record_activity(
             session,
             event_type="board.lead_notify_failed",
-            message=f"Lead board update notify failed for {board.name}: {error}",
+            message=f"Lead board update notify failed for {board.name}: {result.error}",
             agent_id=lead.id,
             board_id=board.id,
         )
+    else:
+        return
     await session.commit()
 
 

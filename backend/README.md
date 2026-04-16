@@ -121,12 +121,18 @@ Or from `backend/`:
 
 ```bash
 cd backend
-uv run pytest
-uv run isort . --check-only --diff
-uv run black . --check --diff
-uv run flake8 --config .flake8
-uv run mypy
+uv run --extra dev pytest
+uv run --extra dev isort . --check-only --diff
+uv run --extra dev black . --check --diff
+uv run --extra dev flake8 --config .flake8
+uv run --extra dev mypy
 ```
+
+Use `--extra dev` for backend test/tooling commands so `pytest`, `pytest-asyncio`, `aiosqlite`, and the lint/typecheck tools run from the project-managed environment instead of falling back to whatever happens to be installed globally.
+
+Important distinction:
+- `uv run --extra dev pytest` is the real backend acceptance path. It runs the full dependency-backed suite, including tests that need optional async test/runtime packages.
+- Bare `python -m pytest` is now intentionally more graceful in under-provisioned local environments: it can fall back for `@pytest.mark.asyncio` tests and skip `sqlite+aiosqlite` test files when those modules are missing. That makes quick local smoke checks less noisy, but it is not a substitute for the dev-managed acceptance run.
 
 Formatting:
 
@@ -170,7 +176,14 @@ uv run python scripts/export_openapi.py
 
 ### Alembic / migrations not applying
 
-- If you want deterministic behavior, run migrations manually:
+- Offline SQL generation should now work for the current migration chain:
+
+  ```bash
+  cd backend
+  uv run alembic upgrade head --sql > migration.sql
+  ```
+
+- If you want deterministic online behavior, run migrations manually:
 
   ```bash
   cd backend

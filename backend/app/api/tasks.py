@@ -57,9 +57,10 @@ from app.services.approval_task_links import (
     pending_approval_conflicts_by_task,
 )
 from app.services.mentions import extract_mentions, matches_agent_mention
-from app.services.openclaw.gateway_dispatch import GatewayDispatchService
-from app.services.openclaw.gateway_rpc import GatewayConfig as GatewayClientConfig
-from app.services.openclaw.gateway_rpc import OpenClawGatewayError
+from app.services.openclaw.gateway_dispatch import (
+    BoardMessageDispatchResult,
+    GatewayDispatchService,
+)
 from app.services.openclaw.provisioning_db import AgentLifecycleService
 from app.services.organizations import require_board_access
 from app.services.tags import (
@@ -563,14 +564,13 @@ def _serialize_comment(event: ActivityEvent) -> dict[str, object]:
 async def _send_lead_task_message(
     *,
     dispatch: GatewayDispatchService,
-    session_key: str,
-    config: GatewayClientConfig,
+    board: Board,
+    lead: Agent,
     message: str,
-) -> OpenClawGatewayError | None:
-    return await dispatch.try_send_agent_message(
-        session_key=session_key,
-        config=config,
-        agent_name="Lead Agent",
+) -> BoardMessageDispatchResult:
+    return await dispatch.try_send_board_agent_message(
+        board,
+        agent=lead,
         message=message,
         deliver=False,
     )
@@ -579,15 +579,13 @@ async def _send_lead_task_message(
 async def _send_agent_task_message(
     *,
     dispatch: GatewayDispatchService,
-    session_key: str,
-    config: GatewayClientConfig,
-    agent_name: str,
+    board: Board,
+    agent: Agent,
     message: str,
-) -> OpenClawGatewayError | None:
-    return await dispatch.try_send_agent_message(
-        session_key=session_key,
-        config=config,
-        agent_name=agent_name,
+) -> BoardMessageDispatchResult:
+    return await dispatch.try_send_board_agent_message(
+        board,
+        agent=agent,
         message=message,
         deliver=False,
     )
@@ -714,18 +712,14 @@ async def _notify_agent_on_task_assign(
             reason="assignment",
         )
     dispatch = GatewayDispatchService(session)
-    config = await dispatch.optional_gateway_config_for_board(board)
-    if config is None:
-        return
     message = _assignment_notification_message(board=board, task=task, agent=agent)
-    error = await _send_agent_task_message(
+    result = await _send_agent_task_message(
         dispatch=dispatch,
-        session_key=agent.openclaw_session_id,
-        config=config,
-        agent_name=agent.name,
+        board=board,
+        agent=agent,
         message=message,
     )
-    if error is None:
+    if result.delivered:
         record_activity(
             session,
             event_type="task.assignee_notified",
@@ -735,11 +729,11 @@ async def _notify_agent_on_task_assign(
             board_id=board.id,
         )
         await session.commit()
-    else:
+    elif result.attempted and result.error is not None:
         record_activity(
             session,
             event_type="task.assignee_notify_failed",
-            message=f"Assignee notify failed: {error}",
+            message=f"Assignee notify failed: {result.error}",
             agent_id=agent.id,
             task_id=task.id,
             board_id=board.id,
@@ -758,9 +752,6 @@ async def _notify_agent_on_task_rework(
     if not agent.openclaw_session_id:
         return
     dispatch = GatewayDispatchService(session)
-    config = await dispatch.optional_gateway_config_for_board(board)
-    if config is None:
-        return
     feedback = await _latest_task_comment_by_agent(
         session,
         task_id=task.id,
@@ -771,14 +762,13 @@ async def _notify_agent_on_task_rework(
         task=task,
         feedback=feedback,
     )
-    error = await _send_agent_task_message(
+    result = await _send_agent_task_message(
         dispatch=dispatch,
-        session_key=agent.openclaw_session_id,
-        config=config,
-        agent_name=agent.name,
+        board=board,
+        agent=agent,
         message=message,
     )
-    if error is None:
+    if result.delivered:
         record_activity(
             session,
             event_type="task.rework_notified",
@@ -788,11 +778,11 @@ async def _notify_agent_on_task_rework(
             board_id=board.id,
         )
         await session.commit()
-    else:
+    elif result.attempted and result.error is not None:
         record_activity(
             session,
             event_type="task.rework_notify_failed",
-            message=f"Rework notify failed: {error}",
+            message=f"Rework notify failed: {result.error}",
             agent_id=agent.id,
             task_id=task.id,
             board_id=board.id,
@@ -827,12 +817,9 @@ async def _notify_lead_on_task_create(
         .filter(col(Agent.is_board_lead).is_(True))
         .first(session)
     )
-    if lead is None or not lead.openclaw_session_id:
+    if lead is None:
         return
     dispatch = GatewayDispatchService(session)
-    config = await dispatch.optional_gateway_config_for_board(board)
-    if config is None:
-        return
     description = _truncate_snippet(task.description or "")
     details = [
         f"Board: {board.name}",
@@ -847,13 +834,13 @@ async def _notify_lead_on_task_create(
         + "\n".join(details)
         + "\n\nTake action: triage, assign, or plan next steps."
     )
-    error = await _send_lead_task_message(
+    result = await _send_lead_task_message(
         dispatch=dispatch,
-        session_key=lead.openclaw_session_id,
-        config=config,
+        board=board,
+        lead=lead,
         message=message,
     )
-    if error is None:
+    if result.delivered:
         record_activity(
             session,
             event_type="task.lead_notified",
@@ -863,11 +850,11 @@ async def _notify_lead_on_task_create(
             board_id=board.id,
         )
         await session.commit()
-    else:
+    elif result.attempted and result.error is not None:
         record_activity(
             session,
             event_type="task.lead_notify_failed",
-            message=f"Lead notify failed: {error}",
+            message=f"Lead notify failed: {result.error}",
             agent_id=lead.id,
             task_id=task.id,
             board_id=board.id,
@@ -886,12 +873,9 @@ async def _notify_lead_on_task_unassigned(
         .filter(col(Agent.is_board_lead).is_(True))
         .first(session)
     )
-    if lead is None or not lead.openclaw_session_id:
+    if lead is None:
         return
     dispatch = GatewayDispatchService(session)
-    config = await dispatch.optional_gateway_config_for_board(board)
-    if config is None:
-        return
     description = _truncate_snippet(task.description or "")
     details = [
         f"Board: {board.name}",
@@ -906,13 +890,13 @@ async def _notify_lead_on_task_unassigned(
         + "\n".join(details)
         + "\n\nTake action: assign a new owner or adjust the plan."
     )
-    error = await _send_lead_task_message(
+    result = await _send_lead_task_message(
         dispatch=dispatch,
-        session_key=lead.openclaw_session_id,
-        config=config,
+        board=board,
+        lead=lead,
         message=message,
     )
-    if error is None:
+    if result.delivered:
         record_activity(
             session,
             event_type="task.lead_unassigned_notified",
@@ -922,11 +906,11 @@ async def _notify_lead_on_task_unassigned(
             board_id=board.id,
         )
         await session.commit()
-    else:
+    elif result.attempted and result.error is not None:
         record_activity(
             session,
             event_type="task.lead_unassigned_notify_failed",
-            message=f"Lead notify failed: {error}",
+            message=f"Lead notify failed: {result.error}",
             agent_id=lead.id,
             task_id=task.id,
             board_id=board.id,
@@ -1841,15 +1825,10 @@ async def _notify_task_comment_targets(
     if board is None:
         return
     dispatch = GatewayDispatchService(session)
-    config = await dispatch.optional_gateway_config_for_board(board)
-    if not config:
-        return
 
     snippet = _truncate_snippet(request.message)
     actor_name = _comment_actor_name(request.actor)
     for agent in request.targets.values():
-        if not agent.openclaw_session_id:
-            continue
         mentioned = matches_agent_mention(agent, request.mention_names)
         header = "TASK MENTION" if mentioned else "NEW TASK COMMENT"
         action_line = (
@@ -1870,9 +1849,8 @@ async def _notify_task_comment_targets(
         )
         await _send_agent_task_message(
             dispatch=dispatch,
-            session_key=agent.openclaw_session_id,
-            config=config,
-            agent_name=agent.name,
+            board=board,
+            agent=agent,
             message=notification,
         )
 
@@ -2121,7 +2099,7 @@ async def _lead_apply_assignment(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Board leads cannot assign tasks to themselves.",
         )
-    if agent.board_id and update.task.board_id and agent.board_id != update.task.board_id:
+    if agent.board_id != update.task.board_id:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT)
     update.task.assigned_agent_id = agent.id
 
@@ -2495,7 +2473,7 @@ async def _apply_admin_task_rules(
         agent = await Agent.objects.by_id(assigned_agent_id).first(session)
         if agent is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
-        if agent.board_id and update.task.board_id and agent.board_id != update.task.board_id:
+        if agent.board_id != update.task.board_id:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT)
 
 

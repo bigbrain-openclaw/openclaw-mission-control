@@ -24,8 +24,11 @@ from app.api.boards import router as boards_router
 from app.api.gateway import router as gateway_router
 from app.api.gateways import router as gateways_router
 from app.api.metrics import router as metrics_router
+from app.api.memory_review import router as memory_review_router
 from app.api.organizations import router as organizations_router
+from app.api.protocol_health import router as protocol_health_router
 from app.api.skills_marketplace import router as skills_marketplace_router
+from app.api.startup_health import router as startup_health_router
 from app.api.souls_directory import router as souls_directory_router
 from app.api.tags import router as tags_router
 from app.api.task_custom_fields import router as task_custom_fields_router
@@ -56,6 +59,13 @@ OPENAPI_TAGS = [
         "name": "health",
         "description": (
             "Service liveness/readiness probes used by infrastructure and runtime checks."
+        ),
+    },
+    {
+        "name": "governance",
+        "description": (
+            "Bounded governance and operator-review surfaces for protocol coverage, memory review, "
+            "and other non-probe decision aids."
         ),
     },
     {
@@ -544,6 +554,9 @@ api_v1.include_router(activity_router)
 api_v1.include_router(gateway_router)
 api_v1.include_router(gateways_router)
 api_v1.include_router(metrics_router)
+api_v1.include_router(memory_review_router)
+api_v1.include_router(protocol_health_router)
+api_v1.include_router(startup_health_router)
 api_v1.include_router(organizations_router)
 api_v1.include_router(souls_directory_router)
 api_v1.include_router(skills_marketplace_router)

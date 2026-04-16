@@ -12,21 +12,13 @@ import {
 
 import { SignInButton, SignedIn, SignedOut, useAuth } from "@/auth/clerk";
 import {
-  Activity,
   ArrowUpRight,
-  MessageSquare,
-  Pause,
-  Plus,
   Pencil,
-  Play,
   RefreshCcw,
-  Settings,
-  ShieldCheck,
   X,
 } from "lucide-react";
 
 import { Markdown } from "@/components/atoms/Markdown";
-import { StatusDot } from "@/components/atoms/StatusDot";
 import { DashboardSidebar } from "@/components/organisms/DashboardSidebar";
 import { TaskBoard } from "@/components/organisms/TaskBoard";
 import {
@@ -35,7 +27,11 @@ import {
 } from "@/components/molecules/DependencyBanner";
 import { DashboardShell } from "@/components/templates/DashboardShell";
 import { BoardChatComposer } from "@/components/BoardChatComposer";
+import { BoardAgentsPanel } from "./BoardAgentsPanel";
+import { BoardHeaderControls } from "./BoardHeaderControls";
 import { TaskCustomFieldsEditor } from "./TaskCustomFieldsEditor";
+import { TaskRoadmapFieldsEditor } from "./TaskRoadmapFieldsEditor";
+import { TaskRoadmapSummaryPanel } from "./TaskRoadmapSummaryPanel";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -127,10 +123,16 @@ import {
   customFieldPayload,
   customFieldPatchPayload,
   firstMissingRequiredCustomField,
-  formatCustomFieldDetailValue,
-  isCustomFieldVisible,
   type TaskCustomFieldValues,
 } from "./custom-field-utils";
+import {
+  ROADMAP_LENS_OPTIONS,
+  filterRoadmapCustomFieldDefinitions,
+  filterNonRoadmapCustomFieldDefinitions,
+  getRoadmapLensCounts,
+  matchesRoadmapLens,
+  parseTaskRoadmapSummary,
+} from "@/lib/mission-control-roadmap-fields";
 
 type Board = BoardRead;
 
@@ -823,6 +825,14 @@ export default function BoardDetailPage() {
         ),
       );
   }, [boardId, customFieldDefinitionsQuery.data]);
+  const nonRoadmapBoardCustomFieldDefinitions = useMemo(
+    () => filterNonRoadmapCustomFieldDefinitions(boardCustomFieldDefinitions),
+    [boardCustomFieldDefinitions],
+  );
+  const roadmapBoardCustomFieldDefinitions = useMemo(
+    () => filterRoadmapCustomFieldDefinitions(boardCustomFieldDefinitions),
+    [boardCustomFieldDefinitions],
+  );
 
   const boardAccess = useMemo(
     () =>
@@ -897,6 +907,18 @@ export default function BoardDetailPage() {
   const [chatError, setChatError] = useState<string | null>(null);
   const chatMessagesRef = useRef<BoardChatMessage[]>([]);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const tasksForBoardView = useMemo(
+    () =>
+      tasks.map((task) => ({
+        ...task,
+        roadmap_summary: parseTaskRoadmapSummary(task.custom_field_values ?? undefined),
+      })),
+    [tasks],
+  );
+  const selectedTaskRoadmapSummary = useMemo(
+    () => parseTaskRoadmapSummary(selectedTask?.custom_field_values ?? undefined),
+    [selectedTask?.custom_field_values],
+  );
   const [isAgentsControlDialogOpen, setIsAgentsControlDialogOpen] =
     useState(false);
   const [agentsControlAction, setAgentsControlAction] = useState<
@@ -909,6 +931,9 @@ export default function BoardDetailPage() {
   const [isDeletingTask, setIsDeletingTask] = useState(false);
   const [deleteTaskError, setDeleteTaskError] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"board" | "list">("board");
+  const [roadmapLens, setRoadmapLens] = useState<(typeof ROADMAP_LENS_OPTIONS)[number]["id"]>(
+    "all",
+  );
   const [isLiveFeedOpen, setIsLiveFeedOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const isLiveFeedOpenRef = useRef(false);
@@ -957,6 +982,17 @@ export default function BoardDetailPage() {
       delete toastTimersRef.current[id];
     }
   }, []);
+  const roadmapLensCounts = useMemo(
+    () => getRoadmapLensCounts(tasksForBoardView.map((task) => task.roadmap_summary)),
+    [tasksForBoardView],
+  );
+  const filteredTasksForBoardView = useMemo(
+    () =>
+      tasksForBoardView.filter((task) =>
+        matchesRoadmapLens(task.roadmap_summary, roadmapLens),
+      ),
+    [roadmapLens, tasksForBoardView],
+  );
 
   const pushToast = useCallback(
     (message: string, tone: ToastMessage["tone"] = "error") => {
@@ -2910,6 +2946,15 @@ export default function BoardDetailPage() {
     if (agent.is_gateway_main) return "Gateway main";
     return "Agent";
   };
+  const agentsPanelItems = sortedAgents.map((agent) => ({
+    id: agent.id,
+    name: agent.name,
+    roleLabel: agentRoleLabel(agent),
+    avatarLabel: agentAvatarLabel(agent),
+    status: agent.status,
+    isWorking: workingAgentIds.has(agent.id),
+    isLead: Boolean(agent.is_board_lead),
+  }));
 
   const formatTaskTimestamp = (value?: string | null) => {
     if (!value) return "—";
@@ -3117,188 +3162,44 @@ export default function BoardDetailPage() {
                     </div>
                   ) : null}
                 </div>
-                <div className="flex flex-wrap items-center gap-3">
-                  <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1">
-                    <button
-                      className={cn(
-                        "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
-                        viewMode === "board"
-                          ? "bg-slate-900 text-white"
-                          : "text-slate-600 hover:bg-slate-200 hover:text-slate-900",
-                      )}
-                      onClick={() => setViewMode("board")}
-                    >
-                      Board
-                    </button>
-                    <button
-                      className={cn(
-                        "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
-                        viewMode === "list"
-                          ? "bg-slate-900 text-white"
-                          : "text-slate-600 hover:bg-slate-200 hover:text-slate-900",
-                      )}
-                      onClick={() => setViewMode("list")}
-                    >
-                      List
-                    </button>
-                  </div>
-                  <Button
-                    onClick={() => setIsDialogOpen(true)}
-                    className="h-9 w-9 p-0"
-                    aria-label="New task"
-                    title={canWrite ? "New task" : "Read-only access"}
-                    disabled={!canWrite}
-                  >
-                    <Plus className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="outline"
-                    onClick={() => router.push(`/boards/${boardId}/approvals`)}
-                    className="relative h-9 w-9 p-0"
-                    aria-label="Approvals"
-                    title="Approvals"
-                  >
-                    <ShieldCheck className="h-4 w-4" />
-                    {pendingApprovals.length > 0 ? (
-                      <span className="absolute -right-1 -top-1 inline-flex min-w-[18px] items-center justify-center rounded-full bg-slate-900 px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                        {pendingApprovals.length}
-                      </span>
-                    ) : null}
-                  </Button>
-                  {isOrgAdmin ? (
-                    <Button
-                      variant="outline"
-                      onClick={() =>
-                        openAgentsControlDialog(
-                          isAgentsPaused ? "resume" : "pause",
-                        )
-                      }
-                      disabled={
-                        !isSignedIn ||
-                        !boardId ||
-                        isAgentsControlSending ||
-                        !canWrite
-                      }
-                      className={cn(
-                        "h-9 w-9 p-0",
-                        isAgentsPaused
-                          ? "border-amber-200 bg-amber-50/60 text-amber-700 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-800"
-                          : "",
-                      )}
-                      aria-label={
-                        isAgentsPaused ? "Resume agents" : "Pause agents"
-                      }
-                      title={
-                        canWrite
-                          ? isAgentsPaused
-                            ? "Resume agents"
-                            : "Pause agents"
-                          : "Read-only access"
-                      }
-                    >
-                      {isAgentsPaused ? (
-                        <Play className="h-4 w-4" />
-                      ) : (
-                        <Pause className="h-4 w-4" />
-                      )}
-                    </Button>
-                  ) : null}
-                  <Button
-                    variant="outline"
-                    onClick={openBoardChat}
-                    className="h-9 w-9 p-0"
-                    aria-label="Board chat"
-                    title="Board chat"
-                  >
-                    <MessageSquare className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="outline"
-                    onClick={openLiveFeed}
-                    className="h-9 w-9 p-0"
-                    aria-label="Live feed"
-                    title="Live feed"
-                  >
-                    <Activity className="h-4 w-4" />
-                  </Button>
-                  {isOrgAdmin ? (
-                    <button
-                      type="button"
-                      onClick={() => router.push(`/boards/${boardId}/edit`)}
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition hover:border-slate-300 hover:bg-slate-50"
-                      aria-label="Board settings"
-                      title="Board settings"
-                    >
-                      <Settings className="h-4 w-4" />
-                    </button>
-                  ) : null}
-                </div>
+                <BoardHeaderControls
+                  viewMode={viewMode}
+                  onViewModeChange={setViewMode}
+                  showRoadmapLens={
+                    roadmapBoardCustomFieldDefinitions.length > 0 ||
+                    tasksForBoardView.some((task) => task.roadmap_summary?.hasAny)
+                  }
+                  roadmapLens={roadmapLens}
+                  roadmapLensCounts={roadmapLensCounts}
+                  onRoadmapLensChange={setRoadmapLens}
+                  onNewTask={() => setIsDialogOpen(true)}
+                  onOpenApprovals={() => router.push(`/boards/${boardId}/approvals`)}
+                  pendingApprovalsCount={pendingApprovals.length}
+                  isOrgAdmin={isOrgAdmin}
+                  isSignedIn={Boolean(isSignedIn)}
+                  boardId={boardId ?? ""}
+                  isAgentsControlSending={isAgentsControlSending}
+                  canWrite={canWrite}
+                  isAgentsPaused={isAgentsPaused}
+                  onToggleAgentsControl={() =>
+                    openAgentsControlDialog(isAgentsPaused ? "resume" : "pause")
+                  }
+                  onOpenBoardChat={openBoardChat}
+                  onOpenLiveFeed={openLiveFeed}
+                  onOpenBoardSettings={() => router.push(`/boards/${boardId}/edit`)}
+                />
               </div>
             </div>
           </div>
 
           <div className="relative flex flex-col gap-4 p-4 md:flex-row md:gap-6 md:p-6">
             {isOrgAdmin ? (
-              <aside className="flex w-full flex-col rounded-xl border border-slate-200 bg-white shadow-sm md:h-full md:w-64">
-                <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                      Agents
-                    </p>
-                    <p className="text-xs text-slate-400">
-                      {sortedAgents.length} total
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => router.push("/agents/new")}
-                    className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50"
-                  >
-                    Add
-                  </button>
-                </div>
-                <div className="flex-1 space-y-2 overflow-y-auto p-3">
-                  {sortedAgents.length === 0 ? (
-                    <div className="rounded-lg border border-dashed border-slate-200 p-3 text-xs text-slate-500">
-                      No agents assigned yet.
-                    </div>
-                  ) : (
-                    sortedAgents.map((agent) => {
-                      const isWorking = workingAgentIds.has(agent.id);
-                      return (
-                        <button
-                          key={agent.id}
-                          type="button"
-                          className={cn(
-                            "flex w-full items-center gap-3 rounded-lg border border-transparent px-2 py-2 text-left transition hover:border-slate-200 hover:bg-slate-50",
-                          )}
-                          onClick={() => router.push(`/agents/${agent.id}`)}
-                        >
-                          <div className="relative flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-700">
-                            {agentAvatarLabel(agent)}
-                            <StatusDot
-                              status={agent.status}
-                              variant="agent"
-                              className={cn(
-                                "absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-white",
-                                isWorking && "ring-2 ring-emerald-200",
-                              )}
-                            />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-medium text-slate-900">
-                              {agent.name}
-                            </p>
-                            <p className="text-[11px] text-slate-500">
-                              {agentRoleLabel(agent)}
-                            </p>
-                          </div>
-                        </button>
-                      );
-                    })
-                  )}
-                </div>
-              </aside>
+              <BoardAgentsPanel
+                agents={agentsPanelItems}
+                onOpenAgent={(agentId) => router.push(`/agents/${agentId}`)}
+                onAddAgent={() => router.push("/agents/new")}
+                onOpenAgentsDirectory={() => router.push("/agents")}
+              />
             ) : null}
 
             <div className="min-w-0 flex-1 space-y-6">
@@ -3538,7 +3439,7 @@ export default function BoardDetailPage() {
 
                   {viewMode === "board" ? (
                     <TaskBoard
-                      tasks={tasks}
+                      tasks={filteredTasksForBoardView}
                       onTaskSelect={openComments}
                       onTaskMove={canWrite ? handleTaskMove : undefined}
                       readOnly={!canWrite}
@@ -3552,7 +3453,7 @@ export default function BoardDetailPage() {
                               All tasks
                             </p>
                             <p className="text-xs text-slate-500">
-                              {tasks.length} tasks in this board
+                              {filteredTasksForBoardView.length} of {tasks.length} tasks shown
                             </p>
                           </div>
                           <Button
@@ -3567,12 +3468,14 @@ export default function BoardDetailPage() {
                         </div>
                       </div>
                       <div className="divide-y divide-slate-100">
-                        {tasks.length === 0 ? (
+                        {filteredTasksForBoardView.length === 0 ? (
                           <div className="px-5 py-8 text-sm text-slate-500">
-                            No tasks yet. Create your first task to get started.
+                            {tasks.length === 0
+                              ? "No tasks yet. Create your first task to get started."
+                              : "No tasks match the active roadmap triage lens."}
                           </div>
                         ) : (
-                          tasks.map((task) => (
+                          filteredTasksForBoardView.map((task) => (
                             <button
                               key={task.id}
                               type="button"
@@ -3731,44 +3634,12 @@ export default function BoardDetailPage() {
                 </p>
               )}
             </div>
-            <div className="space-y-2">
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Custom fields
-              </p>
-              {customFieldDefinitionsQuery.isLoading ? (
-                <p className="text-sm text-slate-500">Loading custom fields…</p>
-              ) : boardCustomFieldDefinitions.length > 0 ? (
-                <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                  <dl className="space-y-2">
-                    {boardCustomFieldDefinitions.map((definition) => {
-                      const value =
-                        selectedTaskCustomFieldValues[definition.field_key];
-                      if (!isCustomFieldVisible(definition, value)) {
-                        return null;
-                      }
-                      return (
-                        <div
-                          key={definition.id}
-                          className="grid grid-cols-1 gap-2 sm:grid-cols-[160px_1fr] sm:gap-3"
-                        >
-                          <dt className="text-xs font-semibold text-slate-600">
-                            {definition.label || definition.field_key}
-                            {definition.required === true ? (
-                              <span className="ml-1 text-rose-600">*</span>
-                            ) : null}
-                          </dt>
-                          <dd className="text-xs text-slate-800">
-                            {formatCustomFieldDetailValue(definition, value)}
-                          </dd>
-                        </div>
-                      );
-                    })}
-                  </dl>
-                </div>
-              ) : (
-                <p className="text-sm text-slate-500">No custom fields.</p>
-              )}
-            </div>
+            <TaskRoadmapSummaryPanel
+              summary={selectedTaskRoadmapSummary}
+              customFieldDefinitionsLoading={customFieldDefinitionsQuery.isLoading}
+              nonRoadmapDefinitions={nonRoadmapBoardCustomFieldDefinitions}
+              customFieldValues={selectedTaskCustomFieldValues}
+            />
             <div className="space-y-2">
               <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                 Tags
@@ -4170,16 +4041,43 @@ export default function BoardDetailPage() {
             </div>
             <div className="space-y-2">
               <label className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Custom fields
+                {roadmapBoardCustomFieldDefinitions.length > 0
+                  ? "Execution & recovery"
+                  : "Custom fields"}
               </label>
-              <TaskCustomFieldsEditor
-                definitions={boardCustomFieldDefinitions}
-                values={editCustomFieldValues}
-                setValues={setEditCustomFieldValues}
-                isLoading={customFieldDefinitionsQuery.isLoading}
-                disabled={!selectedTask || isSavingTask || !canWrite}
-              />
+              {roadmapBoardCustomFieldDefinitions.length > 0 ? (
+                <TaskRoadmapFieldsEditor
+                  definitions={roadmapBoardCustomFieldDefinitions}
+                  values={editCustomFieldValues}
+                  setValues={setEditCustomFieldValues}
+                  isLoading={customFieldDefinitionsQuery.isLoading}
+                  disabled={!selectedTask || isSavingTask || !canWrite}
+                />
+              ) : (
+                <TaskCustomFieldsEditor
+                  definitions={boardCustomFieldDefinitions}
+                  values={editCustomFieldValues}
+                  setValues={setEditCustomFieldValues}
+                  isLoading={customFieldDefinitionsQuery.isLoading}
+                  disabled={!selectedTask || isSavingTask || !canWrite}
+                />
+              )}
             </div>
+            {roadmapBoardCustomFieldDefinitions.length > 0 ? (
+              <div className="space-y-2">
+                <label className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Additional custom fields
+                </label>
+                <TaskCustomFieldsEditor
+                  definitions={nonRoadmapBoardCustomFieldDefinitions}
+                  values={editCustomFieldValues}
+                  setValues={setEditCustomFieldValues}
+                  isLoading={customFieldDefinitionsQuery.isLoading}
+                  disabled={!selectedTask || isSavingTask || !canWrite}
+                  emptyMessage="No additional custom fields configured for this board."
+                />
+              </div>
+            ) : null}
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
                 <label className="text-xs font-semibold uppercase tracking-wider text-slate-500">
@@ -4506,16 +4404,43 @@ export default function BoardDetailPage() {
             </div>
             <div className="space-y-2">
               <label className="text-sm font-medium text-strong">
-                Custom fields
+                {roadmapBoardCustomFieldDefinitions.length > 0
+                  ? "Execution & recovery"
+                  : "Custom fields"}
               </label>
-              <TaskCustomFieldsEditor
-                definitions={boardCustomFieldDefinitions}
-                values={createCustomFieldValues}
-                setValues={setCreateCustomFieldValues}
-                isLoading={customFieldDefinitionsQuery.isLoading}
-                disabled={!canWrite || isCreating}
-              />
+              {roadmapBoardCustomFieldDefinitions.length > 0 ? (
+                <TaskRoadmapFieldsEditor
+                  definitions={roadmapBoardCustomFieldDefinitions}
+                  values={createCustomFieldValues}
+                  setValues={setCreateCustomFieldValues}
+                  isLoading={customFieldDefinitionsQuery.isLoading}
+                  disabled={!canWrite || isCreating}
+                />
+              ) : (
+                <TaskCustomFieldsEditor
+                  definitions={boardCustomFieldDefinitions}
+                  values={createCustomFieldValues}
+                  setValues={setCreateCustomFieldValues}
+                  isLoading={customFieldDefinitionsQuery.isLoading}
+                  disabled={!canWrite || isCreating}
+                />
+              )}
             </div>
+            {roadmapBoardCustomFieldDefinitions.length > 0 ? (
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-strong">
+                  Additional custom fields
+                </label>
+                <TaskCustomFieldsEditor
+                  definitions={nonRoadmapBoardCustomFieldDefinitions}
+                  values={createCustomFieldValues}
+                  setValues={setCreateCustomFieldValues}
+                  isLoading={customFieldDefinitionsQuery.isLoading}
+                  disabled={!canWrite || isCreating}
+                  emptyMessage="No additional custom fields configured for this board."
+                />
+              </div>
+            ) : null}
             <div className="space-y-2">
               <label className="text-sm font-medium text-strong">
                 Priority

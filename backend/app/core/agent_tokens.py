@@ -9,11 +9,23 @@ import secrets
 
 ITERATIONS = 200_000
 SALT_BYTES = 16
+TOKEN_ID_BYTES = 9
+TOKEN_SEPARATOR = "."
 
 
 def generate_agent_token() -> str:
     """Generate a new URL-safe random token for an agent."""
-    return secrets.token_urlsafe(32)
+    token_id = secrets.token_urlsafe(TOKEN_ID_BYTES)
+    secret = secrets.token_urlsafe(32)
+    return f"{token_id}{TOKEN_SEPARATOR}{secret}"
+
+
+def extract_agent_token_lookup(token: str) -> str | None:
+    """Extract the stable lookup prefix from a structured agent token."""
+    prefix, separator, suffix = token.partition(TOKEN_SEPARATOR)
+    if not separator or not prefix or not suffix:
+        return None
+    return prefix
 
 
 def _b64encode(value: bytes) -> str:

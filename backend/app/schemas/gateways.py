@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import field_validator
+from pydantic import computed_field, field_validator
 from sqlmodel import Field, SQLModel
 
 RUNTIME_ANNOTATION_TYPES = (datetime, UUID)
@@ -65,9 +65,15 @@ class GatewayRead(GatewayBase):
 
     id: UUID
     organization_id: UUID
-    token: str | None = None
+    token: str | None = Field(default=None, exclude=True)
     created_at: datetime
     updated_at: datetime
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def has_token(self) -> bool:
+        """Whether a gateway token is configured without exposing its value."""
+        return bool((self.token or "").strip())
 
 
 class GatewayTemplatesSyncError(SQLModel):

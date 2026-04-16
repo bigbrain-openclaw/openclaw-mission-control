@@ -1,13 +1,25 @@
 "use client";
 
+import { useEffect, useState } from "react";
+
 import { useIsFetching, useIsMutating } from "@tanstack/react-query";
 
 export function GlobalLoader() {
+  const [mounted, setMounted] = useState(false);
   const fetchingCount = useIsFetching({
     predicate: (query) =>
       query.state.fetchStatus === "fetching" && query.state.data === undefined,
   });
   const mutatingCount = useIsMutating();
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  if (!mounted) {
+    return null;
+  }
+
   const visible = fetchingCount + mutatingCount > 0;
 
   return (

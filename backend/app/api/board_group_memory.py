@@ -260,15 +260,11 @@ async def _notify_group_target(
     context: _NotifyGroupContext,
     agent: Agent,
 ) -> None:
-    session_key = agent.openclaw_session_id
     board_id = agent.board_id
-    if not session_key or board_id is None:
+    if board_id is None:
         return
     board = context.board_by_id.get(board_id)
     if board is None:
-        return
-    config = await context.dispatch.optional_gateway_config_for_board(board)
-    if config is None:
         return
     header = _group_header(
         is_broadcast=context.is_broadcast,
@@ -283,13 +279,12 @@ async def _notify_group_target(
         f"POST {context.base_url}/api/v1/boards/{board.id}/group-memory\n"
         'Body: {"content":"...","tags":["chat"]}'
     )
-    error = await context.dispatch.try_send_agent_message(
-        session_key=session_key,
-        config=config,
-        agent_name=agent.name,
+    result = await context.dispatch.try_send_board_agent_message(
+        board,
+        agent=agent,
         message=message,
     )
-    if error is not None:
+    if not result.delivered:
         return
 
 

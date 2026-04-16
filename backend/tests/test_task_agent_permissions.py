@@ -19,6 +19,7 @@ from app.models.gateways import Gateway
 from app.models.organizations import Organization
 from app.models.tasks import Task
 from app.schemas.tasks import TaskUpdate
+from app.services.openclaw.gateway_dispatch import BoardMessageDispatchResult
 
 
 async def _make_engine() -> AsyncEngine:
@@ -495,16 +496,15 @@ async def test_non_lead_agent_move_to_review_reassigns_to_lead_and_sends_review_
             async def _fake_send_agent_task_message(
                 *,
                 dispatch: Any,
-                session_key: str,
-                config: Any,
-                agent_name: str,
+                board: Any,
+                agent: Any,
                 message: str,
-            ) -> None:
-                _ = dispatch, config
-                sent["session_key"] = session_key
-                sent["agent_name"] = agent_name
+            ) -> BoardMessageDispatchResult:
+                _ = dispatch, board
+                sent["session_key"] = agent.openclaw_session_id
+                sent["agent_name"] = agent.name
                 sent["message"] = message
-                return None
+                return BoardMessageDispatchResult(attempted=True, delivered=True)
 
             monkeypatch.setattr(tasks_api, "GatewayDispatchService", _FakeDispatch)
             monkeypatch.setattr(
@@ -612,20 +612,19 @@ async def test_lead_moves_review_task_to_inbox_and_reassigns_last_worker_with_re
             async def _fake_send_agent_task_message(
                 *,
                 dispatch: Any,
-                session_key: str,
-                config: Any,
-                agent_name: str,
+                board: Any,
+                agent: Any,
                 message: str,
-            ) -> None:
-                _ = dispatch, config
+            ) -> BoardMessageDispatchResult:
+                _ = dispatch, board
                 sent.append(
                     {
-                        "session_key": session_key,
-                        "agent_name": agent_name,
+                        "session_key": agent.openclaw_session_id,
+                        "agent_name": agent.name,
                         "message": message,
                     },
                 )
-                return None
+                return BoardMessageDispatchResult(attempted=True, delivered=True)
 
             monkeypatch.setattr(tasks_api, "GatewayDispatchService", _FakeDispatch)
             monkeypatch.setattr(
@@ -919,8 +918,8 @@ async def test_non_lead_agent_moves_to_review_without_comment_or_recent_comment_
 async def test_lead_assignment_and_in_progress_wakes_assignee_once(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    async def _fake_send_agent_task_message(**_: Any) -> str | None:
-        return None
+    async def _fake_send_agent_task_message(**_: Any) -> BoardMessageDispatchResult:
+        return BoardMessageDispatchResult(attempted=True, delivered=True)
 
     monkeypatch.setattr(tasks_api, "_send_agent_task_message", _fake_send_agent_task_message)
 
@@ -1026,8 +1025,8 @@ async def test_lead_assignment_and_in_progress_wakes_assignee_once(
 async def test_entering_in_progress_with_existing_assignee_wakes_assignee(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    async def _fake_send_agent_task_message(**_: Any) -> str | None:
-        return None
+    async def _fake_send_agent_task_message(**_: Any) -> BoardMessageDispatchResult:
+        return BoardMessageDispatchResult(attempted=True, delivered=True)
 
     monkeypatch.setattr(tasks_api, "_send_agent_task_message", _fake_send_agent_task_message)
 

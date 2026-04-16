@@ -23,6 +23,8 @@ import type {
 import type {
   HTTPValidationError,
   OkResponse,
+  RoadmapFieldPackSyncRead,
+  RoadmapQueueRead,
   TaskCustomFieldDefinitionCreate,
   TaskCustomFieldDefinitionRead,
   TaskCustomFieldDefinitionUpdate,
@@ -425,6 +427,394 @@ export const useCreateOrgCustomFieldApiV1OrganizationsMeCustomFieldsPost = <
     queryClient,
   );
 };
+/**
+ * Create or extend the canonical Mission Control roadmap custom-field pack.
+ * @summary Sync Roadmap Field Pack
+ */
+export type syncRoadmapFieldPackApiV1OrganizationsMeCustomFieldsRoadmapPackSyncPostResponse200 =
+  {
+    data: RoadmapFieldPackSyncRead;
+    status: 200;
+  };
+
+export type syncRoadmapFieldPackApiV1OrganizationsMeCustomFieldsRoadmapPackSyncPostResponseSuccess =
+  syncRoadmapFieldPackApiV1OrganizationsMeCustomFieldsRoadmapPackSyncPostResponse200 & {
+    headers: Headers;
+  };
+export type syncRoadmapFieldPackApiV1OrganizationsMeCustomFieldsRoadmapPackSyncPostResponse =
+  syncRoadmapFieldPackApiV1OrganizationsMeCustomFieldsRoadmapPackSyncPostResponseSuccess;
+
+export const getSyncRoadmapFieldPackApiV1OrganizationsMeCustomFieldsRoadmapPackSyncPostUrl =
+  () => {
+    return `/api/v1/organizations/me/custom-fields/roadmap-pack/sync`;
+  };
+
+export const syncRoadmapFieldPackApiV1OrganizationsMeCustomFieldsRoadmapPackSyncPost =
+  async (
+    options?: RequestInit,
+  ): Promise<syncRoadmapFieldPackApiV1OrganizationsMeCustomFieldsRoadmapPackSyncPostResponse> => {
+    return customFetch<syncRoadmapFieldPackApiV1OrganizationsMeCustomFieldsRoadmapPackSyncPostResponse>(
+      getSyncRoadmapFieldPackApiV1OrganizationsMeCustomFieldsRoadmapPackSyncPostUrl(),
+      {
+        ...options,
+        method: "POST",
+      },
+    );
+  };
+
+export const getSyncRoadmapFieldPackApiV1OrganizationsMeCustomFieldsRoadmapPackSyncPostMutationOptions =
+  <TError = unknown, TContext = unknown>(options?: {
+    mutation?: UseMutationOptions<
+      Awaited<
+        ReturnType<
+          typeof syncRoadmapFieldPackApiV1OrganizationsMeCustomFieldsRoadmapPackSyncPost
+        >
+      >,
+      TError,
+      void,
+      TContext
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  }): UseMutationOptions<
+    Awaited<
+      ReturnType<
+        typeof syncRoadmapFieldPackApiV1OrganizationsMeCustomFieldsRoadmapPackSyncPost
+      >
+    >,
+    TError,
+    void,
+    TContext
+  > => {
+    const mutationKey = [
+      "syncRoadmapFieldPackApiV1OrganizationsMeCustomFieldsRoadmapPackSyncPost",
+    ];
+    const { mutation: mutationOptions, request: requestOptions } = options
+      ? options.mutation &&
+        "mutationKey" in options.mutation &&
+        options.mutation.mutationKey
+        ? options
+        : { ...options, mutation: { ...options.mutation, mutationKey } }
+      : { mutation: { mutationKey }, request: undefined };
+
+    const mutationFn: MutationFunction<
+      Awaited<
+        ReturnType<
+          typeof syncRoadmapFieldPackApiV1OrganizationsMeCustomFieldsRoadmapPackSyncPost
+        >
+      >,
+      void
+    > = () => {
+      return syncRoadmapFieldPackApiV1OrganizationsMeCustomFieldsRoadmapPackSyncPost(
+        requestOptions,
+      );
+    };
+
+    return { mutationFn, ...mutationOptions };
+  };
+
+export type SyncRoadmapFieldPackApiV1OrganizationsMeCustomFieldsRoadmapPackSyncPostMutationResult =
+  NonNullable<
+    Awaited<
+      ReturnType<
+        typeof syncRoadmapFieldPackApiV1OrganizationsMeCustomFieldsRoadmapPackSyncPost
+      >
+    >
+  >;
+
+export type SyncRoadmapFieldPackApiV1OrganizationsMeCustomFieldsRoadmapPackSyncPostMutationError =
+  unknown;
+
+/**
+ * @summary Sync Roadmap Field Pack
+ */
+export const useSyncRoadmapFieldPackApiV1OrganizationsMeCustomFieldsRoadmapPackSyncPost =
+  <TError = unknown, TContext = unknown>(
+    options?: {
+      mutation?: UseMutationOptions<
+        Awaited<
+          ReturnType<
+            typeof syncRoadmapFieldPackApiV1OrganizationsMeCustomFieldsRoadmapPackSyncPost
+          >
+        >,
+        TError,
+        void,
+        TContext
+      >;
+      request?: SecondParameter<typeof customFetch>;
+    },
+    queryClient?: QueryClient,
+  ): UseMutationResult<
+    Awaited<
+      ReturnType<
+        typeof syncRoadmapFieldPackApiV1OrganizationsMeCustomFieldsRoadmapPackSyncPost
+      >
+    >,
+    TError,
+    void,
+    TContext
+  > => {
+    return useMutation(
+      getSyncRoadmapFieldPackApiV1OrganizationsMeCustomFieldsRoadmapPackSyncPostMutationOptions(
+        options,
+      ),
+      queryClient,
+    );
+  };
+/**
+ * Aggregate roadmap-bearing tasks across all boards in the organization.
+ * @summary Get Roadmap Queue
+ */
+export type getRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGetResponse200 =
+  {
+    data: RoadmapQueueRead;
+    status: 200;
+  };
+
+export type getRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGetResponseSuccess =
+  getRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGetResponse200 & {
+    headers: Headers;
+  };
+export type getRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGetResponse =
+  getRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGetResponseSuccess;
+
+export const getGetRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGetUrl =
+  () => {
+    return `/api/v1/organizations/me/custom-fields/roadmap-queue`;
+  };
+
+export const getRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGet =
+  async (
+    options?: RequestInit,
+  ): Promise<getRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGetResponse> => {
+    return customFetch<getRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGetResponse>(
+      getGetRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGetUrl(),
+      {
+        ...options,
+        method: "GET",
+      },
+    );
+  };
+
+export const getGetRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGetQueryKey =
+  () => {
+    return [`/api/v1/organizations/me/custom-fields/roadmap-queue`] as const;
+  };
+
+export const getGetRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGetQueryOptions =
+  <
+    TData = Awaited<
+      ReturnType<
+        typeof getRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGet
+      >
+    >,
+    TError = unknown,
+  >(options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<
+          ReturnType<
+            typeof getRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGet
+          >
+        >,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  }) => {
+    const { query: queryOptions, request: requestOptions } = options ?? {};
+
+    const queryKey =
+      queryOptions?.queryKey ??
+      getGetRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGetQueryKey();
+
+    const queryFn: QueryFunction<
+      Awaited<
+        ReturnType<
+          typeof getRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGet
+        >
+      >
+    > = ({ signal }) =>
+      getRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGet({
+        signal,
+        ...requestOptions,
+      });
+
+    return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+      Awaited<
+        ReturnType<
+          typeof getRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGet
+        >
+      >,
+      TError,
+      TData
+    > & { queryKey: DataTag<QueryKey, TData, TError> };
+  };
+
+export type GetRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGetQueryResult =
+  NonNullable<
+    Awaited<
+      ReturnType<
+        typeof getRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGet
+      >
+    >
+  >;
+export type GetRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGetQueryError =
+  unknown;
+
+export function useGetRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGet<
+  TData = Awaited<
+    ReturnType<
+      typeof getRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGet
+    >
+  >,
+  TError = unknown,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<
+          ReturnType<
+            typeof getRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGet
+          >
+        >,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<
+            ReturnType<
+              typeof getRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGet
+            >
+          >,
+          TError,
+          Awaited<
+            ReturnType<
+              typeof getRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGet
+            >
+          >
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGet<
+  TData = Awaited<
+    ReturnType<
+      typeof getRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGet
+    >
+  >,
+  TError = unknown,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<
+          ReturnType<
+            typeof getRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGet
+          >
+        >,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<
+            ReturnType<
+              typeof getRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGet
+            >
+          >,
+          TError,
+          Awaited<
+            ReturnType<
+              typeof getRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGet
+            >
+          >
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGet<
+  TData = Awaited<
+    ReturnType<
+      typeof getRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGet
+    >
+  >,
+  TError = unknown,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<
+          ReturnType<
+            typeof getRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGet
+          >
+        >,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Get Roadmap Queue
+ */
+
+export function useGetRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGet<
+  TData = Awaited<
+    ReturnType<
+      typeof getRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGet
+    >
+  >,
+  TError = unknown,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<
+          ReturnType<
+            typeof getRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGet
+          >
+        >,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions =
+    getGetRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGetQueryOptions(
+      options,
+    );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
 /**
  * Delete an org-level definition when it has no persisted task values.
  * @summary Delete Org Custom Field

@@ -29,7 +29,6 @@ from app.schemas.board_memory import BoardMemoryCreate, BoardMemoryRead
 from app.schemas.pagination import DefaultLimitOffsetPage
 from app.services.mentions import extract_mentions, matches_agent_mention
 from app.services.openclaw.gateway_dispatch import GatewayDispatchService
-from app.services.openclaw.gateway_rpc import GatewayConfig as GatewayClientConfig
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -100,7 +99,6 @@ async def _send_control_command(
     board: Board,
     actor: ActorContext,
     dispatch: GatewayDispatchService,
-    config: GatewayClientConfig,
     command: str,
 ) -> None:
     pause_targets: list[Agent] = await Agent.objects.filter_by(
@@ -111,16 +109,13 @@ async def _send_control_command(
     for agent in pause_targets:
         if actor.actor_type == "agent" and actor.agent and agent.id == actor.agent.id:
             continue
-        if not agent.openclaw_session_id:
-            continue
-        error = await dispatch.try_send_agent_message(
-            session_key=agent.openclaw_session_id,
-            config=config,
-            agent_name=agent.name,
+        result = await dispatch.try_send_board_agent_message(
+            board,
+            agent=agent,
             message=command,
             deliver=True,
         )
-        if error is not None:
+        if not result.delivered:
             continue
 
 
@@ -160,9 +155,6 @@ async def _notify_chat_targets(
     if not memory.content:
         return
     dispatch = GatewayDispatchService(session)
-    config = await dispatch.optional_gateway_config_for_board(board)
-    if config is None:
-        return
 
     normalized = memory.content.strip()
     command = normalized.lower()
@@ -174,7 +166,6 @@ async def _notify_chat_targets(
             board=board,
             actor=actor,
             dispatch=dispatch,
-            config=config,
             command=command,
         )
         return
@@ -193,8 +184,6 @@ async def _notify_chat_targets(
         snippet = f"{snippet[: MAX_SNIPPET_LENGTH - 3]}..."
     base_url = settings.base_url
     for agent in targets.values():
-        if not agent.openclaw_session_id:
-            continue
         mentioned = matches_agent_mention(agent, mentions)
         header = "BOARD CHAT MENTION" if mentioned else "BOARD CHAT"
         message = (
@@ -206,13 +195,12 @@ async def _notify_chat_targets(
             f"POST {base_url}/api/v1/agent/boards/{board.id}/memory\n"
             'Body: {"content":"...","tags":["chat"]}'
         )
-        error = await dispatch.try_send_agent_message(
-            session_key=agent.openclaw_session_id,
-            config=config,
-            agent_name=agent.name,
+        result = await dispatch.try_send_board_agent_message(
+            board,
+            agent=agent,
             message=message,
         )
-        if error is not None:
+        if not result.delivered:
             continue
 
 

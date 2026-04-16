@@ -134,3 +134,48 @@ def test_base_url_is_normalized_without_trailing_slash() -> None:
     )
 
     assert settings.base_url == BASE_URL
+
+
+def test_cors_origins_rejects_wildcard() -> None:
+    with pytest.raises(
+        ValidationError,
+        match=r"CORS_ORIGINS must list explicit http\(s\) origins; wildcard '\*' is not allowed",
+    ):
+        Settings(
+            _env_file=None,
+            auth_mode=AuthMode.LOCAL,
+            local_auth_token="a" * 50,
+            base_url=BASE_URL,
+            cors_origins="*",
+        )
+
+
+@pytest.mark.parametrize(
+    "cors_origins",
+    [
+        "https://app.example.com/path",
+        "https://app.example.com?x=1",
+        "not-a-url",
+    ],
+)
+def test_cors_origins_rejects_non_origin_values(cors_origins: str) -> None:
+    with pytest.raises(ValidationError, match="CORS_ORIGINS entries"):
+        Settings(
+            _env_file=None,
+            auth_mode=AuthMode.LOCAL,
+            local_auth_token="a" * 50,
+            base_url=BASE_URL,
+            cors_origins=cors_origins,
+        )
+
+
+def test_cors_origins_are_normalized_and_deduplicated() -> None:
+    settings = Settings(
+        _env_file=None,
+        auth_mode=AuthMode.LOCAL,
+        local_auth_token="a" * 50,
+        base_url=BASE_URL,
+        cors_origins=" https://app.example.com/ , https://app.example.com, ws://localhost:3000/ ",
+    )
+
+    assert settings.cors_origins == "https://app.example.com,http://localhost:3000"

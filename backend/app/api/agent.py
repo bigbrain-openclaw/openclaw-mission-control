@@ -219,7 +219,7 @@ def _payload_preview_with_limit(
 
 
 def _guard_board_access(agent_ctx: AgentAuthContext, board: Board) -> None:
-    allowed = not (agent_ctx.agent.board_id and agent_ctx.agent.board_id != board.id)
+    allowed = agent_ctx.agent.board_id is not None and agent_ctx.agent.board_id == board.id
     OpenClawAuthorizationPolicy.require_board_write_access(allowed=allowed)
 
 
@@ -231,8 +231,10 @@ def _require_board_lead(agent_ctx: AgentAuthContext) -> Agent:
 
 
 def _guard_task_access(agent_ctx: AgentAuthContext, task: Task) -> None:
-    allowed = not (
-        agent_ctx.agent.board_id and task.board_id and agent_ctx.agent.board_id != task.board_id
+    allowed = (
+        agent_ctx.agent.board_id is not None
+        and task.board_id is not None
+        and agent_ctx.agent.board_id == task.board_id
     )
     OpenClawAuthorizationPolicy.require_board_write_access(allowed=allowed)
 
@@ -840,7 +842,7 @@ async def create_task(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Board leads cannot assign tasks to themselves.",
             )
-        if agent.board_id and agent.board_id != board.id:
+        if agent.board_id != board.id:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT)
     session.add(task)
     # Ensure the task exists in the DB before inserting dependency rows.

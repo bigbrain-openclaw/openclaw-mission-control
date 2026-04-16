@@ -69,6 +69,21 @@ const slugify = (value: string) =>
 
 const LEAD_AGENT_VALUE = "__lead_agent__";
 
+const normalizeOptionalWebhookField = (value: string) => {
+  const trimmed = value.trim();
+  return trimmed ? trimmed : null;
+};
+
+type WebhookUpdateDraft = {
+  webhookId: string;
+  description: string;
+  agentId: string | null;
+  secret: string;
+  signatureHeader: string;
+  hasExistingSecret: boolean;
+  clearSecret: boolean;
+};
+
 type WebhookCardProps = {
   webhook: BoardWebhookRead;
   agents: AgentRead[];
@@ -80,11 +95,7 @@ type WebhookCardProps = {
   onCopy: (webhook: BoardWebhookRead) => void;
   onDelete: (webhookId: string) => void;
   onViewPayloads: (webhookId: string) => void;
-  onUpdate: (
-    webhookId: string,
-    description: string,
-    agentId: string | null,
-  ) => Promise<boolean>;
+  onUpdate: (draft: WebhookUpdateDraft) => Promise<boolean>;
 };
 
 function WebhookCard({
@@ -105,15 +116,30 @@ function WebhookCard({
   const [draftAgentValue, setDraftAgentValue] = useState(
     webhook.agent_id ?? LEAD_AGENT_VALUE,
   );
+  const [draftSecret, setDraftSecret] = useState("");
+  const [draftSignatureHeader, setDraftSignatureHeader] = useState(
+    webhook.signature_header ?? "",
+  );
+  const [clearSecret, setClearSecret] = useState(false);
 
   const isBusy =
     isLoading || isWebhookCreating || isDeletingWebhook || isUpdatingWebhook;
   const trimmedDescription = draftDescription.trim();
+  const normalizedSignatureHeader = normalizeOptionalWebhookField(
+    draftSignatureHeader,
+  );
   const isDescriptionChanged =
     trimmedDescription !== webhook.description.trim();
   const isAgentChanged =
     draftAgentValue !== (webhook.agent_id ?? LEAD_AGENT_VALUE);
-  const isChanged = isDescriptionChanged || isAgentChanged;
+  const isSecretChanged = clearSecret || draftSecret.trim().length > 0;
+  const isSignatureHeaderChanged =
+    normalizedSignatureHeader !== (webhook.signature_header ?? null);
+  const isChanged =
+    isDescriptionChanged ||
+    isAgentChanged ||
+    isSecretChanged ||
+    isSignatureHeaderChanged;
   const mappedAgent = webhook.agent_id
     ? (agents.find((agent) => agent.id === webhook.agent_id) ?? null)
     : null;
@@ -124,11 +150,15 @@ function WebhookCard({
       setIsEditing(false);
       return;
     }
-    const saved = await onUpdate(
-      webhook.id,
-      trimmedDescription,
-      draftAgentValue === LEAD_AGENT_VALUE ? null : draftAgentValue,
-    );
+    const saved = await onUpdate({
+      webhookId: webhook.id,
+      description: trimmedDescription,
+      agentId: draftAgentValue === LEAD_AGENT_VALUE ? null : draftAgentValue,
+      secret: draftSecret,
+      signatureHeader: draftSignatureHeader,
+      hasExistingSecret: webhook.has_secret ?? false,
+      clearSecret,
+    });
     if (saved) {
       setIsEditing(false);
     }
@@ -168,6 +198,9 @@ function WebhookCard({
                 onClick={() => {
                   setDraftDescription(webhook.description);
                   setDraftAgentValue(webhook.agent_id ?? LEAD_AGENT_VALUE);
+                  setDraftSecret("");
+                  setDraftSignatureHeader(webhook.signature_header ?? "");
+                  setClearSecret(false);
                   setIsEditing(false);
                 }}
                 disabled={isBusy}
@@ -190,6 +223,9 @@ function WebhookCard({
                 onClick={() => {
                   setDraftDescription(webhook.description);
                   setDraftAgentValue(webhook.agent_id ?? LEAD_AGENT_VALUE);
+                  setDraftSecret("");
+                  setDraftSignatureHeader(webhook.signature_header ?? "");
+                  setClearSecret(false);
                   setIsEditing(true);
                 }}
                 disabled={isBusy}
@@ -240,6 +276,60 @@ function WebhookCard({
               </SelectContent>
             </Select>
           </div>
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="space-y-2">
+              <label className="text-sm font-medium text-slate-900">
+                Signing secret
+              </label>
+              <Input
+                type="password"
+                value={draftSecret}
+                onChange={(event) => {
+                  setDraftSecret(event.target.value);
+                  if (event.target.value.trim()) setClearSecret(false);
+                }}
+                placeholder={
+                  webhook.has_secret
+                    ? "Leave blank to keep current secret"
+                    : "Optional HMAC secret"
+                }
+                disabled={isBusy || clearSecret}
+              />
+              <p className="text-xs text-slate-500">
+                {webhook.has_secret
+                  ? "A secret is already configured. Enter a new value to rotate it."
+                  : "Recommended for authenticating incoming webhook payloads."}
+              </p>
+              {webhook.has_secret ? (
+                <label className="flex items-center gap-2 text-xs text-slate-600">
+                  <input
+                    type="checkbox"
+                    checked={clearSecret}
+                    onChange={(event) => {
+                      setClearSecret(event.target.checked);
+                      if (event.target.checked) setDraftSecret("");
+                    }}
+                    disabled={isBusy}
+                  />
+                  Remove stored secret
+                </label>
+              ) : null}
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium text-slate-900">
+                Signature header
+              </label>
+              <Input
+                value={draftSignatureHeader}
+                onChange={(event) => setDraftSignatureHeader(event.target.value)}
+                placeholder="X-Hub-Signature-256"
+                disabled={isBusy}
+              />
+              <p className="text-xs text-slate-500">
+                Optional override for the header used to verify HMAC signatures.
+              </p>
+            </div>
+          </div>
         </>
       ) : (
         <>
@@ -251,6 +341,12 @@ function WebhookCard({
           </div>
           <p className="text-xs text-slate-600">
             Recipient: {mappedAgent?.name ?? "Lead agent"}
+          </p>
+          <p className="text-xs text-slate-600">
+            Signing: {webhook.has_secret ? "Configured" : "None"}
+            {webhook.has_secret
+              ? ` via ${webhook.signature_header ?? "default signature headers"}`
+              : ""}
           </p>
         </>
       )}
@@ -311,6 +407,8 @@ export default function EditBoardPage() {
   const [metricsError, setMetricsError] = useState<string | null>(null);
   const [webhookDescription, setWebhookDescription] = useState("");
   const [webhookAgentValue, setWebhookAgentValue] = useState(LEAD_AGENT_VALUE);
+  const [webhookSecret, setWebhookSecret] = useState("");
+  const [webhookSignatureHeader, setWebhookSignatureHeader] = useState("");
   const [webhookError, setWebhookError] = useState<string | null>(null);
   const [copiedWebhookId, setCopiedWebhookId] = useState<string | null>(null);
 
@@ -441,6 +539,8 @@ export default function EditBoardPage() {
           if (!boardId) return;
           setWebhookDescription("");
           setWebhookAgentValue(LEAD_AGENT_VALUE);
+          setWebhookSecret("");
+          setWebhookSignatureHeader("");
           await queryClient.invalidateQueries({
             queryKey:
               getListBoardWebhooksApiV1BoardsBoardIdWebhooksGetQueryKey(
@@ -681,8 +781,16 @@ export default function EditBoardPage() {
   const handleCreateWebhook = () => {
     if (!boardId) return;
     const trimmedDescription = webhookDescription.trim();
+    const normalizedSecret = normalizeOptionalWebhookField(webhookSecret);
+    const normalizedSignatureHeader = normalizeOptionalWebhookField(
+      webhookSignatureHeader,
+    );
     if (!trimmedDescription) {
       setWebhookError("Webhook instruction is required.");
+      return;
+    }
+    if (normalizedSignatureHeader && !normalizedSecret) {
+      setWebhookError("Set a signing secret before choosing a signature header.");
       return;
     }
     setWebhookError(null);
@@ -694,6 +802,8 @@ export default function EditBoardPage() {
         description: trimmedDescription,
         enabled: true,
         agent_id: mappedAgentId,
+        secret: normalizedSecret,
+        signature_header: normalizedSignatureHeader,
       },
     });
   };
@@ -705,27 +815,60 @@ export default function EditBoardPage() {
     deleteWebhookMutation.mutate({ boardId, webhookId });
   };
 
-  const handleUpdateWebhook = async (
-    webhookId: string,
-    description: string,
-    agentId: string | null,
-  ): Promise<boolean> => {
+  const handleUpdateWebhook = async ({
+    webhookId,
+    description,
+    agentId,
+    secret,
+    signatureHeader,
+    hasExistingSecret,
+    clearSecret,
+  }: WebhookUpdateDraft): Promise<boolean> => {
     if (!boardId) return false;
     if (updateWebhookMutation.isPending) return false;
     const trimmedDescription = description.trim();
+    const normalizedSecret = normalizeOptionalWebhookField(secret);
+    const normalizedSignatureHeader = normalizeOptionalWebhookField(
+      signatureHeader,
+    );
     if (!trimmedDescription) {
       setWebhookError("Webhook instruction is required.");
       return false;
     }
+    if (
+      normalizedSignatureHeader &&
+      !normalizedSecret &&
+      !hasExistingSecret &&
+      !clearSecret
+    ) {
+      setWebhookError("Set a signing secret before choosing a signature header.");
+      return false;
+    }
+    if (clearSecret && normalizedSignatureHeader) {
+      setWebhookError("Clear the signature header too, or keep a signing secret configured.");
+      return false;
+    }
     setWebhookError(null);
+    const updatePayload: {
+      description: string;
+      agent_id: string | null;
+      signature_header?: string | null;
+      secret?: string | null;
+    } = {
+      description: trimmedDescription,
+      agent_id: agentId,
+      signature_header: normalizedSignatureHeader,
+    };
+    if (clearSecret) {
+      updatePayload.secret = null;
+    } else if (normalizedSecret) {
+      updatePayload.secret = normalizedSecret;
+    }
     try {
       await updateWebhookMutation.mutateAsync({
         boardId,
         webhookId,
-        data: {
-          description: trimmedDescription,
-          agent_id: agentId,
-        },
+        data: updatePayload,
       });
       return true;
     } catch {
@@ -1213,6 +1356,39 @@ export default function EditBoardPage() {
                       ))}
                     </SelectContent>
                   </Select>
+                </div>
+                <div className="grid gap-3 md:grid-cols-2">
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium text-slate-900">
+                      Signing secret
+                    </label>
+                    <Input
+                      type="password"
+                      value={webhookSecret}
+                      onChange={(event) => setWebhookSecret(event.target.value)}
+                      placeholder="Recommended HMAC secret"
+                      disabled={isLoading || isWebhookBusy}
+                    />
+                    <p className="text-xs text-slate-500">
+                      Strongly recommended. Without a secret, anyone with the endpoint can post payloads.
+                    </p>
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium text-slate-900">
+                      Signature header
+                    </label>
+                    <Input
+                      value={webhookSignatureHeader}
+                      onChange={(event) =>
+                        setWebhookSignatureHeader(event.target.value)
+                      }
+                      placeholder="X-Hub-Signature-256"
+                      disabled={isLoading || isWebhookBusy}
+                    />
+                    <p className="text-xs text-slate-500">
+                      Optional override. Leave blank to accept the default signature headers.
+                    </p>
+                  </div>
                 </div>
                 <div className="flex justify-end">
                   <Button

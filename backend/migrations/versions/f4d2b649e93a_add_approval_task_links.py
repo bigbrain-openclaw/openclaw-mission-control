@@ -11,7 +11,7 @@ from __future__ import annotations
 from uuid import uuid4
 
 import sqlalchemy as sa
-from alembic import op
+from alembic import context, op
 
 # revision identifiers, used by Alembic.
 revision = "f4d2b649e93a"
@@ -21,6 +21,36 @@ depends_on = None
 
 
 def upgrade() -> None:
+    if context.is_offline_mode():
+        op.create_table(
+            "approval_task_links",
+            sa.Column("id", sa.Uuid(), nullable=False),
+            sa.Column("approval_id", sa.Uuid(), nullable=False),
+            sa.Column("task_id", sa.Uuid(), nullable=False),
+            sa.Column("created_at", sa.DateTime(), nullable=False),
+            sa.ForeignKeyConstraint(["approval_id"], ["approvals.id"]),
+            sa.ForeignKeyConstraint(["task_id"], ["tasks.id"]),
+            sa.PrimaryKeyConstraint("id"),
+            sa.UniqueConstraint(
+                "approval_id",
+                "task_id",
+                name="uq_approval_task_links_approval_id_task_id",
+            ),
+        )
+        op.create_index(
+            op.f("ix_approval_task_links_approval_id"),
+            "approval_task_links",
+            ["approval_id"],
+            unique=False,
+        )
+        op.create_index(
+            op.f("ix_approval_task_links_task_id"),
+            "approval_task_links",
+            ["task_id"],
+            unique=False,
+        )
+        return
+
     bind = op.get_bind()
     inspector = sa.inspect(bind)
 

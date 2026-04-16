@@ -70,6 +70,7 @@ def test_optional_gateway_client_config_returns_none_for_missing_or_blank_url() 
 def test_to_resolve_query_keeps_gateway_disable_device_pairing_value() -> None:
     resolved = GatewaySessionService.to_resolve_query(
         board_id=None,
+        gateway_id=None,
         gateway_url="ws://gateway.example:18789/ws",
         gateway_token="secret-token",
         gateway_disable_device_pairing=True,
@@ -81,6 +82,7 @@ def test_to_resolve_query_keeps_gateway_disable_device_pairing_value() -> None:
 def test_to_resolve_query_keeps_gateway_allow_insecure_tls_value() -> None:
     resolved = GatewaySessionService.to_resolve_query(
         board_id=None,
+        gateway_id=None,
         gateway_url="wss://gateway.example:18789/ws",
         gateway_token="secret-token",
         gateway_allow_insecure_tls=True,

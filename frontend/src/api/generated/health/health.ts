@@ -17,11 +17,186 @@ import type {
   UseQueryResult,
 } from "@tanstack/react-query";
 
-import type { HealthStatusResponse } from ".././model";
+import type { HealthStatusResponse, StartupHealthResponse } from ".././model";
 
 import { customFetch } from "../../mutator";
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+/**
+ * Return the latest startup postflight report plus recent history.
+ * @summary Get Startup Health
+ */
+export type getStartupHealthApiV1StartupHealthGetResponse200 = {
+  data: StartupHealthResponse;
+  status: 200;
+};
+
+export type getStartupHealthApiV1StartupHealthGetResponseSuccess =
+  getStartupHealthApiV1StartupHealthGetResponse200 & {
+    headers: Headers;
+  };
+export type getStartupHealthApiV1StartupHealthGetResponse =
+  getStartupHealthApiV1StartupHealthGetResponseSuccess;
+
+export const getGetStartupHealthApiV1StartupHealthGetUrl = () => {
+  return `/api/v1/startup-health`;
+};
+
+export const getStartupHealthApiV1StartupHealthGet = async (
+  options?: RequestInit,
+): Promise<getStartupHealthApiV1StartupHealthGetResponse> => {
+  return customFetch<getStartupHealthApiV1StartupHealthGetResponse>(
+    getGetStartupHealthApiV1StartupHealthGetUrl(),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetStartupHealthApiV1StartupHealthGetQueryKey = () => {
+  return [`/api/v1/startup-health`] as const;
+};
+
+export const getGetStartupHealthApiV1StartupHealthGetQueryOptions = <
+  TData = Awaited<ReturnType<typeof getStartupHealthApiV1StartupHealthGet>>,
+  TError = unknown,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<
+      Awaited<ReturnType<typeof getStartupHealthApiV1StartupHealthGet>>,
+      TError,
+      TData
+    >
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getGetStartupHealthApiV1StartupHealthGetQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getStartupHealthApiV1StartupHealthGet>>
+  > = ({ signal }) =>
+    getStartupHealthApiV1StartupHealthGet({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getStartupHealthApiV1StartupHealthGet>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetStartupHealthApiV1StartupHealthGetQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getStartupHealthApiV1StartupHealthGet>>
+>;
+export type GetStartupHealthApiV1StartupHealthGetQueryError = unknown;
+
+export function useGetStartupHealthApiV1StartupHealthGet<
+  TData = Awaited<ReturnType<typeof getStartupHealthApiV1StartupHealthGet>>,
+  TError = unknown,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getStartupHealthApiV1StartupHealthGet>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getStartupHealthApiV1StartupHealthGet>>,
+          TError,
+          Awaited<ReturnType<typeof getStartupHealthApiV1StartupHealthGet>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetStartupHealthApiV1StartupHealthGet<
+  TData = Awaited<ReturnType<typeof getStartupHealthApiV1StartupHealthGet>>,
+  TError = unknown,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getStartupHealthApiV1StartupHealthGet>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getStartupHealthApiV1StartupHealthGet>>,
+          TError,
+          Awaited<ReturnType<typeof getStartupHealthApiV1StartupHealthGet>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetStartupHealthApiV1StartupHealthGet<
+  TData = Awaited<ReturnType<typeof getStartupHealthApiV1StartupHealthGet>>,
+  TError = unknown,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getStartupHealthApiV1StartupHealthGet>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Get Startup Health
+ */
+
+export function useGetStartupHealthApiV1StartupHealthGet<
+  TData = Awaited<ReturnType<typeof getStartupHealthApiV1StartupHealthGet>>,
+  TError = unknown,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getStartupHealthApiV1StartupHealthGet>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions =
+    getGetStartupHealthApiV1StartupHealthGetQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * Lightweight liveness probe endpoint.

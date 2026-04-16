@@ -238,28 +238,23 @@ async def _notify_lead_on_approval_resolution(
     if approval.status not in {"approved", "rejected"}:
         return
     lead = await _resolve_board_lead(session, board_id=board.id)
-    if lead is None or not lead.openclaw_session_id:
+    if lead is None:
         return
 
     dispatch = GatewayDispatchService(session)
-    config = await dispatch.optional_gateway_config_for_board(board)
-    if config is None:
-        return
-
     task_ids_by_approval = await load_task_ids_by_approval(session, approval_ids=[approval.id])
     message = _approval_resolution_message(
         board=board,
         approval=approval,
         task_ids=task_ids_by_approval.get(approval.id, []),
     )
-    error = await dispatch.try_send_agent_message(
-        session_key=lead.openclaw_session_id,
-        config=config,
-        agent_name=lead.name,
+    result = await dispatch.try_send_board_agent_message(
+        board,
+        agent=lead,
         message=message,
         deliver=False,
     )
-    if error is None:
+    if result.delivered:
         record_activity(
             session,
             event_type="approval.lead_notified",
@@ -268,15 +263,17 @@ async def _notify_lead_on_approval_resolution(
             task_id=approval.task_id,
             board_id=approval.board_id,
         )
-    else:
+    elif result.attempted and result.error is not None:
         record_activity(
             session,
             event_type="approval.lead_notify_failed",
-            message=f"Lead notify failed for approval {approval.id}: {error}",
+            message=f"Lead notify failed for approval {approval.id}: {result.error}",
             agent_id=lead.id,
             task_id=approval.task_id,
             board_id=approval.board_id,
         )
+    else:
+        return
     await session.commit()
 
 

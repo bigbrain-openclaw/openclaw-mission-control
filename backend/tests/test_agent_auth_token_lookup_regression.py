@@ -1,56 +1,67 @@
 # ruff: noqa: INP001
-"""Regression test sketch for agent-token lookup complexity.
-
-Context:
-- Current implementation performs PBKDF2 verification in a loop over *all* agents
-  that have a token hash (`agent_auth._find_agent_for_token`).
-- This is O(N_agents) *and* each verify is expensive (PBKDF2 200k iterations).
-
-This test is marked xfail to document the desired behavior after a hardening
-refactor: O(1) lookup + single hash verify.
-
-Once token lookup is refactored, flip this to a normal passing test.
-"""
+"""Regression tests for structured agent-token lookup hardening."""
 
 from __future__ import annotations
 
-from types import SimpleNamespace
+import asyncio
 
 import pytest
 
 from app.core import agent_auth
 
 
-@pytest.mark.asyncio
-@pytest.mark.xfail(
-    reason="Known DoS risk: agent token verification is currently O(N_agents)."
-    " Refactor token scheme/lookup to O(1) and make this pass.",
-    strict=False,
-)
-async def test_agent_token_lookup_should_not_verify_more_than_once(
+def test_agent_token_lookup_should_not_verify_more_than_once(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Fake a session that returns many agents with token hashes.
-    class _FakeSession:
-        async def exec(self, _stmt: object) -> list[object]:
-            agents = []
-            for i in range(50):
-                agents.append(
-                    SimpleNamespace(agent_token_hash=f"pbkdf2_sha256$1$salt{i}$digest{i}")
-                )
-            return agents
+    class _FakeQuery:
+        async def first(self, _session: object) -> object:
+            return type("_Agent", (), {"agent_token_hash": "pbkdf2_sha256$1$salt$digest"})()
+
+    class _FakeManager:
+        def __init__(self) -> None:
+            self.lookups: list[dict[str, object]] = []
+
+        def filter_by(self, **kwargs: object) -> _FakeQuery:
+            self.lookups.append(kwargs)
+            return _FakeQuery()
 
     calls = {"n": 0}
+    manager = _FakeManager()
 
     def _fake_verify(_token: str, _stored_hash: str) -> bool:
         calls["n"] += 1
         # Always invalid
         return False
 
+    monkeypatch.setattr(agent_auth.Agent, "objects", manager)
     monkeypatch.setattr(agent_auth, "verify_agent_token", _fake_verify)
 
-    out = await agent_auth._find_agent_for_token(_FakeSession(), "invalid")  # type: ignore[arg-type]
+    out = asyncio.run(
+        agent_auth._find_agent_for_token(object(), "agent-lookup.secret-value")  # type: ignore[arg-type]
+    )
     assert out is None
-
-    # Desired behavior after refactor: avoid linear scan.
+    assert manager.lookups == [{"agent_token_lookup": "agent-lookup"}]
     assert calls["n"] <= 1
+
+
+def test_agent_token_lookup_falls_back_for_legacy_tokens(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class _FakeSession:
+        async def exec(self, _stmt: object) -> list[object]:
+            return [
+                type("_Agent", (), {"agent_token_hash": "hash-1"})(),
+                type("_Agent", (), {"agent_token_hash": "hash-2"})(),
+            ]
+
+    calls = {"n": 0}
+
+    def _fake_verify(_token: str, stored_hash: str) -> bool:
+        calls["n"] += 1
+        return stored_hash == "hash-2"
+
+    monkeypatch.setattr(agent_auth, "verify_agent_token", _fake_verify)
+
+    out = asyncio.run(agent_auth._find_agent_for_token(_FakeSession(), "legacytoken"))
+    assert out is not None
+    assert calls["n"] == 2

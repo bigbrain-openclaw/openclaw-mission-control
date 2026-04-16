@@ -71,6 +71,18 @@ def test_agent_lifecycle_workspace_path_preserves_tilde_in_workspace_root():
     )
 
 
+def test_agent_lifecycle_workspace_path_uses_session_key_when_available():
+    seed_id = uuid4()
+    assert (
+        AgentLifecycleService.workspace_path(
+            "Mission Control Frontend Expert",
+            "/tmp/openclaw",
+            session_key=f"agent:mc-{seed_id}:main",
+        )
+        == f"/tmp/openclaw/workspace-mc-{seed_id}"
+    )
+
+
 def test_templates_root_points_to_repo_templates_dir():
     root = agent_provisioning._templates_root()
     assert root.name == "templates"

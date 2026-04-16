@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import sqlalchemy as sa
 import sqlmodel
-from alembic import op
+from alembic import context, op
 
 # revision identifiers, used by Alembic.
 revision = "c9d7e9b6a4f2"
@@ -45,6 +45,94 @@ def _has_constraint(table_name: str, constraint_name: str) -> bool:
 
 
 def upgrade() -> None:
+    if context.is_offline_mode():
+        op.create_table(
+            "marketplace_skills",
+            sa.Column("id", sa.Uuid(), nullable=False),
+            sa.Column("organization_id", sa.Uuid(), nullable=False),
+            sa.Column("name", sqlmodel.sql.sqltypes.AutoString(), nullable=False),
+            sa.Column("description", sqlmodel.sql.sqltypes.AutoString(), nullable=True),
+            sa.Column("category", sqlmodel.sql.sqltypes.AutoString(), nullable=True),
+            sa.Column("risk", sqlmodel.sql.sqltypes.AutoString(), nullable=True),
+            sa.Column("source", sqlmodel.sql.sqltypes.AutoString(), nullable=True),
+            sa.Column("source_url", sqlmodel.sql.sqltypes.AutoString(), nullable=False),
+            sa.Column("metadata", sa.JSON(), nullable=False, server_default=sa.text("'{}'")),
+            sa.Column("created_at", sa.DateTime(), nullable=False),
+            sa.Column("updated_at", sa.DateTime(), nullable=False),
+            sa.ForeignKeyConstraint(["organization_id"], ["organizations.id"]),
+            sa.PrimaryKeyConstraint("id"),
+            sa.UniqueConstraint(
+                "organization_id",
+                "source_url",
+                name="uq_marketplace_skills_org_source_url",
+            ),
+        )
+        op.create_index(
+            op.f("ix_marketplace_skills_organization_id"),
+            "marketplace_skills",
+            ["organization_id"],
+            unique=False,
+        )
+        op.create_table(
+            "gateway_installed_skills",
+            sa.Column("id", sa.Uuid(), nullable=False),
+            sa.Column("gateway_id", sa.Uuid(), nullable=False),
+            sa.Column("skill_id", sa.Uuid(), nullable=False),
+            sa.Column("created_at", sa.DateTime(), nullable=False),
+            sa.Column("updated_at", sa.DateTime(), nullable=False),
+            sa.ForeignKeyConstraint(["gateway_id"], ["gateways.id"], ondelete="CASCADE"),
+            sa.ForeignKeyConstraint(["skill_id"], ["marketplace_skills.id"]),
+            sa.PrimaryKeyConstraint("id"),
+            sa.UniqueConstraint(
+                "gateway_id",
+                "skill_id",
+                name="uq_gateway_installed_skills_gateway_id_skill_id",
+            ),
+        )
+        op.create_index(
+            op.f("ix_gateway_installed_skills_gateway_id"),
+            "gateway_installed_skills",
+            ["gateway_id"],
+            unique=False,
+        )
+        op.create_index(
+            op.f("ix_gateway_installed_skills_skill_id"),
+            "gateway_installed_skills",
+            ["skill_id"],
+            unique=False,
+        )
+        op.create_table(
+            "skill_packs",
+            sa.Column("id", sa.Uuid(), nullable=False),
+            sa.Column("organization_id", sa.Uuid(), nullable=False),
+            sa.Column("name", sqlmodel.sql.sqltypes.AutoString(), nullable=False),
+            sa.Column("description", sqlmodel.sql.sqltypes.AutoString(), nullable=True),
+            sa.Column("source_url", sqlmodel.sql.sqltypes.AutoString(), nullable=False),
+            sa.Column("branch", sqlmodel.sql.sqltypes.AutoString(), nullable=False, server_default=sa.text("'main'")),
+            sa.Column("metadata", sa.JSON(), nullable=False, server_default=sa.text("'{}'")),
+            sa.Column("created_at", sa.DateTime(), nullable=False),
+            sa.Column("updated_at", sa.DateTime(), nullable=False),
+            sa.ForeignKeyConstraint(["organization_id"], ["organizations.id"]),
+            sa.PrimaryKeyConstraint("id"),
+            sa.UniqueConstraint(
+                "organization_id",
+                "source_url",
+                name="uq_skill_packs_org_source_url",
+            ),
+        )
+        op.create_check_constraint(
+            "ck_skill_packs_source_url_github",
+            "skill_packs",
+            "source_url LIKE 'https://github.com/%/%'",
+        )
+        op.create_index(
+            op.f("ix_skill_packs_organization_id"),
+            "skill_packs",
+            ["organization_id"],
+            unique=False,
+        )
+        return
+
     if not _has_table("marketplace_skills"):
         op.create_table(
             "marketplace_skills",

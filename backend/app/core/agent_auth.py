@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Literal
 from fastapi import Depends, Header, HTTPException, Request, status
 from sqlmodel import col, select
 
-from app.core.agent_tokens import verify_agent_token
+from app.core.agent_tokens import extract_agent_token_lookup, verify_agent_token
 from app.core.client_ip import get_client_ip
 from app.core.logging import get_logger
 from app.core.rate_limit import agent_auth_limiter
@@ -49,6 +49,15 @@ class AgentAuthContext:
 
 
 async def _find_agent_for_token(session: AsyncSession, token: str) -> Agent | None:
+    lookup = extract_agent_token_lookup(token)
+    if lookup:
+        agent = await Agent.objects.filter_by(agent_token_lookup=lookup).first(session)
+        if agent is None or not agent.agent_token_hash:
+            return None
+        if verify_agent_token(token, agent.agent_token_hash):
+            return agent
+        return None
+
     agents = list(
         await session.exec(
             select(Agent).where(col(Agent.agent_token_hash).is_not(None)),

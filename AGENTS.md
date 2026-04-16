@@ -37,3 +37,7 @@
 ## Security & Configuration Tips
 - Never commit secrets. Copy from `.env.example` and keep real values in local `.env`.
 - Report vulnerabilities privately via GitHub security advisories, not public issues.
+
+## OpenClaw Agent Skill Path Note
+- If an OpenClaw agent works in this repo, prefer the shared skills root at `C:\Users\hanji\.openclaw\skills`.
+- Treat `C:\Users\hanji\AppData\Roaming\npm\node_modules\openclaw\skills` as a legacy fallback only.

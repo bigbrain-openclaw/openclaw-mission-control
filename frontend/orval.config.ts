@@ -3,7 +3,7 @@ import { defineConfig } from "orval";
 export default defineConfig({
   api: {
     input: {
-      target: process.env.ORVAL_INPUT ?? "http://127.0.0.1:8000/openapi.json",
+      target: process.env.ORVAL_INPUT ?? "../backend/openapi.json",
     },
     output: {
       mode: "tags-split",

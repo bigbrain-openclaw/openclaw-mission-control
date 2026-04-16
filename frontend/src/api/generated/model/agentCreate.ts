@@ -24,6 +24,8 @@ export interface AgentCreate {
    * @minLength 1
    */
   name: string;
+  /** Optional preallocated agent id used to keep previewed workspace paths stable through final creation. */
+  seed_id?: string | null;
   /** Template representing deeper agent instructions. */
   soul_template?: string | null;
   /** Current lifecycle state used by coordinator logic. */

@@ -130,4 +130,47 @@ describe("BoardOnboardingChat polling", () => {
       );
     });
   });
+
+  it("resets stale onboarding state when the board changes", async () => {
+    startOnboardingMock
+      .mockResolvedValueOnce({
+        status: 200,
+        data: buildQuestionSession("Question for board one"),
+      })
+      .mockResolvedValueOnce({
+        status: 200,
+        data: {
+          ...buildQuestionSession("Question for board two"),
+          board_id: "board-2",
+        },
+      });
+
+    const { rerender } = render(
+      <BoardOnboardingChat boardId="board-1" onConfirmed={() => undefined} />,
+    );
+
+    await screen.findByText("Question for board one");
+
+    rerender(
+      <BoardOnboardingChat boardId="board-2" onConfirmed={() => undefined} />,
+    );
+
+    expect(
+      screen.queryByText("Question for board one"),
+    ).not.toBeInTheDocument();
+    await screen.findByText("Question for board two");
+    expect(startOnboardingMock).toHaveBeenCalledTimes(2);
+    expect(startOnboardingMock.mock.calls[1][0]).toBe("board-2");
+  });
+
+  it("shows a startup error when onboarding cannot be created", async () => {
+    startOnboardingMock.mockRejectedValue(new Error("Gateway unavailable"));
+
+    render(
+      <BoardOnboardingChat boardId="board-1" onConfirmed={() => undefined} />,
+    );
+
+    await screen.findByText("Gateway unavailable");
+    expect(screen.getByText("Board onboarding")).toBeInTheDocument();
+  });
 });

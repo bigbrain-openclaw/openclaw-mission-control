@@ -72,6 +72,7 @@ export const validateGatewayUrl = (value: string) => {
 };
 
 export async function checkGatewayConnection(params: {
+  gatewayId?: string;
   gatewayUrl: string;
   gatewayToken: string;
   gatewayDisableDevicePairing: boolean;
@@ -79,6 +80,7 @@ export async function checkGatewayConnection(params: {
 }): Promise<{ ok: boolean; message: string }> {
   try {
     const requestParams: {
+      gateway_id?: string;
       gateway_url: string;
       gateway_token?: string;
       gateway_disable_device_pairing: boolean;
@@ -88,6 +90,9 @@ export async function checkGatewayConnection(params: {
       gateway_disable_device_pairing: params.gatewayDisableDevicePairing,
       gateway_allow_insecure_tls: params.gatewayAllowInsecureTls,
     };
+    if (params.gatewayId?.trim()) {
+      requestParams.gateway_id = params.gatewayId.trim();
+    }
     if (params.gatewayToken.trim()) {
       requestParams.gateway_token = params.gatewayToken.trim();
     }

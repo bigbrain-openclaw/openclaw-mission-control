@@ -11,7 +11,7 @@ from app.models.agents import Agent
 from app.models.approvals import Approval
 from app.models.boards import Board
 from app.schemas.approvals import ApprovalRead, ApprovalUpdate
-from app.services.openclaw.gateway_rpc import GatewayConfig as GatewayClientConfig
+from app.services.openclaw.gateway_dispatch import BoardMessageDispatchResult
 
 
 class _ByIdQuery:
@@ -93,31 +93,32 @@ async def test_update_approval_notifies_lead_when_approved(
     async def _fake_resolve_lead(*_args: Any, **_kwargs: Any) -> Agent:
         return lead
 
-    async def _fake_optional_gateway_config_for_board(
+    async def _fake_try_send_board_agent_message(
         self: approvals.GatewayDispatchService,
-        _board: Board,
-    ) -> GatewayClientConfig:
+        board: Board,
+        *,
+        agent: Agent,
+        message: str,
+        deliver: bool = False,
+    ) -> BoardMessageDispatchResult:
         _ = self
-        return GatewayClientConfig(url="ws://gateway.example/ws", token=None)
-
-    async def _fake_try_send_agent_message(
-        self: approvals.GatewayDispatchService,
-        **kwargs: Any,
-    ) -> None:
-        _ = self
-        captured.update(kwargs)
-        return None
+        captured.update(
+            {
+                "board": board,
+                "agent": agent,
+                "message": message,
+                "deliver": deliver,
+                "session_key": agent.openclaw_session_id,
+                "agent_name": agent.name,
+            }
+        )
+        return BoardMessageDispatchResult(attempted=True, delivered=True)
 
     monkeypatch.setattr(approvals, "_resolve_board_lead", _fake_resolve_lead)
     monkeypatch.setattr(
         approvals.GatewayDispatchService,
-        "optional_gateway_config_for_board",
-        _fake_optional_gateway_config_for_board,
-    )
-    monkeypatch.setattr(
-        approvals.GatewayDispatchService,
-        "try_send_agent_message",
-        _fake_try_send_agent_message,
+        "try_send_board_agent_message",
+        _fake_try_send_board_agent_message,
     )
 
     async def _fake_load_task_ids_by_approval(

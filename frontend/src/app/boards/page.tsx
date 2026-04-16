@@ -120,17 +120,30 @@ export default function BoardsPage() {
         title="Boards"
         description={`Manage boards and task workflows. ${boards.length} board${boards.length === 1 ? "" : "s"} total.`}
         headerActions={
-          boards.length > 0 && isAdmin ? (
-            <Link
-              href="/boards/new"
-              className={buttonVariants({
-                size: "md",
-                variant: "primary",
-              })}
-            >
-              Create board
-            </Link>
-          ) : null
+          <div className="flex flex-wrap items-center gap-2">
+            {boards.length > 0 ? (
+              <Link
+                href="/roadmap-queue"
+                className={buttonVariants({
+                  size: "md",
+                  variant: "outline",
+                })}
+              >
+                Roadmap queue
+              </Link>
+            ) : null}
+            {isAdmin ? (
+              <Link
+                href="/boards/new"
+                className={buttonVariants({
+                  size: "md",
+                  variant: "primary",
+                })}
+              >
+                Create board
+              </Link>
+            ) : null}
+          </div>
         }
         stickyHeader
       >

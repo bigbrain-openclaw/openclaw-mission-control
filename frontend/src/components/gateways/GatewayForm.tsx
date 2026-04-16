@@ -18,6 +18,7 @@ type GatewayFormProps = {
   isLoading: boolean;
   canSubmit: boolean;
   workspaceRootPlaceholder: string;
+  gatewayTokenPlaceholder: string;
   cancelLabel: string;
   submitLabel: string;
   submitBusyLabel: string;
@@ -45,6 +46,7 @@ export function GatewayForm({
   isLoading,
   canSubmit,
   workspaceRootPlaceholder,
+  gatewayTokenPlaceholder,
   cancelLabel,
   submitLabel,
   submitBusyLabel,
@@ -101,7 +103,7 @@ export function GatewayForm({
           <Input
             value={gatewayToken}
             onChange={(event) => onGatewayTokenChange(event.target.value)}
-            placeholder="Bearer token"
+            placeholder={gatewayTokenPlaceholder}
             disabled={isLoading}
           />
         </div>
@@ -118,6 +120,9 @@ export function GatewayForm({
             placeholder={workspaceRootPlaceholder}
             disabled={isLoading}
           />
+          <p className="text-xs text-slate-500">
+            Parent directory only. Mission Control creates agent workspaces underneath this root, for example <code className="rounded bg-slate-100 px-1 py-0.5">workspace-assistant</code> or <code className="rounded bg-slate-100 px-1 py-0.5">workspace-gateway-&lt;id&gt;</code>.
+          </p>
         </div>
 
         <div className="space-y-2">

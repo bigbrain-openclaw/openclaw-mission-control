@@ -134,6 +134,7 @@ export default function NewGatewayPage() {
         isLoading={isLoading}
         canSubmit={canSubmit}
         workspaceRootPlaceholder={DEFAULT_WORKSPACE_ROOT}
+        gatewayTokenPlaceholder="Bearer token"
         cancelLabel="Cancel"
         submitLabel="Create gateway"
         submitBusyLabel="Creating…"

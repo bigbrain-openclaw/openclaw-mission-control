@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from app.services.webhooks import dispatch
+from app.services.openclaw.gateway_dispatch import BoardMessageDispatchResult
 from app.services.webhooks.queue import (
     QueuedInboundDelivery,
     dequeue_webhook_delivery,
@@ -158,7 +159,11 @@ async def test_dispatch_flush_processes_items_and_throttles(
 
     monkeypatch.setattr(dispatch, "_process_single_item", _process)
     monkeypatch.setattr(dispatch.settings, "rq_dispatch_throttle_seconds", 0)
-    monkeypatch.setattr(dispatch.time, "sleep", lambda seconds: throttles.append(seconds))
+
+    async def _fake_sleep(seconds: float) -> None:
+        throttles.append(seconds)
+
+    monkeypatch.setattr(dispatch.asyncio, "sleep", _fake_sleep)
 
     await dispatch.flush_webhook_delivery_queue()
 
@@ -255,21 +260,22 @@ async def test_notify_target_agent_prefers_mapped_agent(monkeypatch: pytest.Monk
         def __init__(self, session: object) -> None:
             del session
 
-        async def optional_gateway_config_for_board(self, board: object) -> object:
-            del board
-            return object()
-
-        async def try_send_agent_message(
+        async def try_send_board_agent_message(
             self,
+            board: object,
             *,
-            session_key: str,
-            config: object,
-            agent_name: str,
+            agent: object,
             message: str,
             deliver: bool = False,
-        ) -> None:
-            del config, message, deliver
-            sent.append({"session_key": session_key, "agent_name": agent_name})
+        ) -> BoardMessageDispatchResult:
+            del board, message, deliver
+            sent.append(
+                {
+                    "session_key": getattr(agent, "openclaw_session_id", None),
+                    "agent_name": getattr(agent, "name", None),
+                }
+            )
+            return BoardMessageDispatchResult(attempted=True, delivered=True)
 
     monkeypatch.setattr(dispatch.Agent, "objects", _FakeAgentObjects())
     monkeypatch.setattr(dispatch, "GatewayDispatchService", _FakeDispatchService)
@@ -312,21 +318,22 @@ async def test_notify_target_agent_falls_back_to_lead(monkeypatch: pytest.Monkey
         def __init__(self, session: object) -> None:
             del session
 
-        async def optional_gateway_config_for_board(self, board: object) -> object:
-            del board
-            return object()
-
-        async def try_send_agent_message(
+        async def try_send_board_agent_message(
             self,
+            board: object,
             *,
-            session_key: str,
-            config: object,
-            agent_name: str,
+            agent: object,
             message: str,
             deliver: bool = False,
-        ) -> None:
-            del config, message, deliver
-            sent.append({"session_key": session_key, "agent_name": agent_name})
+        ) -> BoardMessageDispatchResult:
+            del board, message, deliver
+            sent.append(
+                {
+                    "session_key": getattr(agent, "openclaw_session_id", None),
+                    "agent_name": getattr(agent, "name", None),
+                }
+            )
+            return BoardMessageDispatchResult(attempted=True, delivered=True)
 
     monkeypatch.setattr(dispatch.Agent, "objects", _FakeAgentObjects())
     monkeypatch.setattr(dispatch, "GatewayDispatchService", _FakeDispatchService)

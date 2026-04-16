@@ -24,9 +24,21 @@ import { Markdown } from "@/components/atoms/Markdown";
 import { SignedOutPanel } from "@/components/auth/SignedOutPanel";
 import { ApiError } from "@/api/mutator";
 import {
+  type getRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGetResponse200,
+  useGetRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGet,
+} from "@/api/generated/custom-fields/custom-fields";
+import {
   type dashboardMetricsApiV1MetricsDashboardGetResponse,
   useDashboardMetricsApiV1MetricsDashboardGet,
 } from "@/api/generated/metrics/metrics";
+import {
+  useGetMemoryReviewApiV1MemoryReviewGet,
+  useGetProtocolHealthApiV1ProtocolHealthGet,
+} from "@/api/generated/governance/governance";
+import {
+  type getStartupHealthApiV1StartupHealthGetResponse200,
+  useGetStartupHealthApiV1StartupHealthGet,
+} from "@/api/generated/health/health";
 import {
   gatewaysStatusApiV1GatewaysStatusGet,
 } from "@/api/generated/gateways/gateways";
@@ -43,12 +55,24 @@ import {
   type listActivityApiV1ActivityGetResponse,
   useListActivityApiV1ActivityGet,
 } from "@/api/generated/activity/activity";
-import type { ActivityEventRead } from "@/api/generated/model";
+import type { ActivityEventRead, RoadmapQueueRead, StartupHealthResponse } from "@/api/generated/model";
+import { buildDashboardAlerts } from "@/lib/dashboard-alerts";
+import {
+  getMemoryReviewHighFindingCount,
+  getMemoryReviewQueueCounts,
+  type MemoryReviewResponse,
+  type ProtocolHealthResponse,
+} from "@/lib/governance-surfaces";
 import {
   formatRelativeTimestamp,
   formatTimestamp,
   parseTimestamp,
 } from "@/lib/formatters";
+import {
+  getRoadmapLensCounts,
+  parseTaskRoadmapSummary,
+} from "@/lib/mission-control-roadmap-fields";
+import { useOrganizationMembership } from "@/lib/use-organization-membership";
 
 type SessionSummary = {
   key: string;
@@ -478,6 +502,7 @@ function InfoBlock({
 export default function DashboardPage() {
   const router = useRouter();
   const { isSignedIn } = useAuth();
+  const { isAdmin } = useOrganizationMembership(isSignedIn);
 
   const boardsQuery = useListBoardsApiV1BoardsGet<listBoardsApiV1BoardsGetResponse, ApiError>(
     { limit: 200 },
@@ -530,6 +555,69 @@ export default function DashboardPage() {
     },
   );
 
+  const startupHealthQuery = useGetStartupHealthApiV1StartupHealthGet<
+    getStartupHealthApiV1StartupHealthGetResponse200,
+    ApiError
+  >({
+    query: {
+      enabled: Boolean(isSignedIn && isAdmin),
+      refetchInterval: 30_000,
+      refetchOnMount: "always",
+      retry: false,
+    },
+    request: {
+      cache: "no-store",
+    },
+  });
+
+  const roadmapQueueQuery =
+    useGetRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGet<
+      getRoadmapQueueApiV1OrganizationsMeCustomFieldsRoadmapQueueGetResponse200,
+      ApiError
+    >({
+      query: {
+        enabled: Boolean(isSignedIn && isAdmin),
+        refetchInterval: 30_000,
+        refetchOnMount: "always",
+        retry: false,
+      },
+      request: {
+        cache: "no-store",
+      },
+    });
+
+  const protocolHealthQuery = useGetProtocolHealthApiV1ProtocolHealthGet<
+    { data: ProtocolHealthResponse; status: 200 },
+    ApiError
+  >({
+    query: {
+      enabled: Boolean(isSignedIn && isAdmin),
+      refetchInterval: 30_000,
+      refetchOnMount: "always",
+      retry: false,
+      queryKey: ["dashboard", "protocol-health"],
+    },
+    request: {
+      cache: "no-store",
+    },
+  });
+
+  const memoryReviewQuery = useGetMemoryReviewApiV1MemoryReviewGet<
+    { data: MemoryReviewResponse; status: 200 },
+    ApiError
+  >({
+    query: {
+      enabled: Boolean(isSignedIn && isAdmin),
+      refetchInterval: 30_000,
+      refetchOnMount: "always",
+      retry: false,
+      queryKey: ["dashboard", "memory-review"],
+    },
+    request: {
+      cache: "no-store",
+    },
+  });
+
   const boards = useMemo(
     () =>
       boardsQuery.data?.status === 200
@@ -547,6 +635,37 @@ export default function DashboardPage() {
   );
 
   const metrics = metricsQuery.data?.status === 200 ? metricsQuery.data.data : null;
+  const startupHealth = useMemo<StartupHealthResponse | null>(
+    () => startupHealthQuery.data?.data ?? null,
+    [startupHealthQuery.data],
+  );
+  const roadmapLensCounts = useMemo(() => {
+    const payload: RoadmapQueueRead | null =
+      roadmapQueueQuery.data?.status === 200 ? roadmapQueueQuery.data.data : null;
+    return getRoadmapLensCounts(
+      (payload?.items ?? []).map((entry) =>
+        parseTaskRoadmapSummary(entry.task.custom_field_values ?? undefined),
+      ),
+    );
+  }, [roadmapQueueQuery.data]);
+  const protocolHealth = useMemo<ProtocolHealthResponse | null>(
+    () => protocolHealthQuery.data?.data ?? null,
+    [protocolHealthQuery.data],
+  );
+  const memoryReview = useMemo<MemoryReviewResponse | null>(
+    () => memoryReviewQuery.data?.data ?? null,
+    [memoryReviewQuery.data],
+  );
+  const protocolCoverageStatus = protocolHealth?.coverage_status ?? null;
+  const memoryReviewCounts = useMemo(
+    () => getMemoryReviewQueueCounts(memoryReview?.review_queue_entries ?? []),
+    [memoryReview],
+  );
+  const memoryReviewBlockedCount = memoryReviewCounts.blocked;
+  const memoryReviewHighFindingCount = useMemo(
+    () => getMemoryReviewHighFindingCount(memoryReview?.hunger_report),
+    [memoryReview],
+  );
 
   const onlineAgents = useMemo(
     () => agents.filter((agent) => (agent.status ?? "").toLowerCase() === "online").length,
@@ -820,6 +939,40 @@ export default function DashboardPage() {
   const pendingApprovalItems = metrics?.pending_approvals.items ?? [];
   const pendingApprovalsTotal = metrics?.pending_approvals.total ?? 0;
   const hasPendingApprovals = pendingApprovalItems.length > 0;
+  const dashboardAlerts = useMemo(
+    () =>
+      buildDashboardAlerts({
+        gatewayTargetsCount: gatewayTargets.length,
+        gatewayDisconnectedCount,
+        gatewayUnavailableCount,
+        gatewayHealthErrorCount,
+        pendingApprovalsTotal,
+        startupHealth: isAdmin ? startupHealth : null,
+        roadmapLensCounts: isAdmin
+          ? {
+              blocked: roadmapLensCounts.blocked,
+              unverified: roadmapLensCounts.unverified,
+              needs_next_owner: roadmapLensCounts.needs_next_owner,
+            }
+          : null,
+        protocolCoverageStatus: isAdmin ? protocolCoverageStatus : null,
+        memoryReviewBlockedCount: isAdmin ? memoryReviewBlockedCount : 0,
+        memoryReviewHighFindingCount: isAdmin ? memoryReviewHighFindingCount : 0,
+      }),
+    [
+      gatewayTargets.length,
+      gatewayDisconnectedCount,
+      gatewayUnavailableCount,
+      gatewayHealthErrorCount,
+      pendingApprovalsTotal,
+      isAdmin,
+      startupHealth,
+      roadmapLensCounts,
+      protocolCoverageStatus,
+      memoryReviewBlockedCount,
+      memoryReviewHighFindingCount,
+    ],
+  );
   const activityFeedHref = "/activity";
 
   const shouldIgnoreRowNavigation = (target: EventTarget | null): boolean => {
@@ -939,6 +1092,70 @@ export default function DashboardPage() {
                 accent="emerald"
               />
             </div>
+
+            <section className="mt-4 rounded-xl border border-slate-200 bg-white p-4 md:p-6 shadow-sm">
+              <div className="mb-3 flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-lg font-semibold text-slate-900">Operator alerts</h3>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Meaningful only. Healthy background checks stay quiet.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                  {isAdmin ? (
+                    <>
+                      <Link href="/startup-health" className="transition hover:text-slate-700">
+                        Startup health
+                      </Link>
+                      <Link href="/roadmap-queue" className="transition hover:text-slate-700">
+                        Roadmap queue
+                      </Link>
+                    </>
+                  ) : null}
+                </div>
+              </div>
+
+              {dashboardAlerts.length > 0 ? (
+                <div className="space-y-2">
+                  {dashboardAlerts.map((alert) => (
+                    <Link
+                      key={alert.id}
+                      href={alert.href}
+                      className={`block rounded-lg border px-4 py-3 transition hover:shadow-sm ${
+                        alert.tone === "danger"
+                          ? "border-rose-200 bg-rose-50"
+                          : "border-amber-200 bg-amber-50"
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${
+                                alert.tone === "danger"
+                                  ? "bg-rose-100 text-rose-700"
+                                  : "bg-amber-100 text-amber-700"
+                              }`}
+                            >
+                              {alert.tone === "danger" ? "Needs action" : "Review"}
+                            </span>
+                            <span className="text-xs font-medium text-slate-500">{alert.source}</span>
+                          </div>
+                          <p className="mt-2 text-sm font-semibold text-slate-900">{alert.title}</p>
+                          <p className="mt-1 text-sm text-slate-600">{alert.description}</p>
+                        </div>
+                        <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              ) : (
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+                  No urgent operator alerts. Healthy background checks stay quiet until a blocker,
+                  regression, or review boundary appears.
+                </div>
+              )}
+            </section>
 
             <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
               <InfoBlock

@@ -87,7 +87,7 @@ export default function EditGatewayPage() {
     gatewayQuery.data?.status === 200 ? gatewayQuery.data.data : null;
   const resolvedName = name ?? loadedGateway?.name ?? "";
   const resolvedGatewayUrl = gatewayUrl ?? loadedGateway?.url ?? "";
-  const resolvedGatewayToken = gatewayToken ?? loadedGateway?.token ?? "";
+  const resolvedGatewayToken = gatewayToken ?? "";
   const resolvedDisableDevicePairing =
     disableDevicePairing ?? loadedGateway?.disable_device_pairing ?? false;
   const resolvedWorkspaceRoot =
@@ -129,6 +129,7 @@ export default function EditGatewayPage() {
     setGatewayCheckStatus("checking");
     setGatewayCheckMessage(null);
     const { ok, message } = await checkGatewayConnection({
+      gatewayId,
       gatewayUrl: resolvedGatewayUrl,
       gatewayToken: resolvedGatewayToken,
       gatewayDisableDevicePairing: resolvedDisableDevicePairing,
@@ -145,11 +146,14 @@ export default function EditGatewayPage() {
     const payload: GatewayUpdate = {
       name: resolvedName.trim(),
       url: resolvedGatewayUrl.trim(),
-      token: resolvedGatewayToken.trim() || null,
       disable_device_pairing: resolvedDisableDevicePairing,
       workspace_root: resolvedWorkspaceRoot.trim(),
       allow_insecure_tls: resolvedAllowInsecureTls,
     };
+
+    if (gatewayToken !== undefined) {
+      payload.token = resolvedGatewayToken.trim() || null;
+    }
 
     updateMutation.mutate({ gatewayId, data: payload });
   };
@@ -183,6 +187,11 @@ export default function EditGatewayPage() {
         isLoading={isLoading}
         canSubmit={canSubmit}
         workspaceRootPlaceholder={DEFAULT_WORKSPACE_ROOT}
+        gatewayTokenPlaceholder={
+          loadedGateway?.has_token
+            ? "Leave blank to keep existing token"
+            : "Bearer token"
+        }
         cancelLabel="Back"
         submitLabel="Save changes"
         submitBusyLabel="Saving…"

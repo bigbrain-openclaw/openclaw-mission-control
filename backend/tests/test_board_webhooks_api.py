@@ -23,6 +23,7 @@ from app.models.board_webhooks import BoardWebhook
 from app.models.boards import Board
 from app.models.gateways import Gateway
 from app.models.organizations import Organization
+from app.services.openclaw.gateway_dispatch import BoardMessageDispatchResult
 from app.services.webhooks.queue import QueuedInboundDelivery
 
 
@@ -140,24 +141,23 @@ async def test_ingest_board_webhook_stores_payload_and_enqueues_for_lead_dispatc
         )
         return True
 
-    async def _fake_try_send_agent_message(
+    async def _fake_try_send_board_agent_message(
         self: board_webhooks.GatewayDispatchService,
+        board: Board,
         *,
-        session_key: str,
-        config: object,
-        agent_name: str,
+        agent: Agent,
         message: str,
         deliver: bool = False,
-    ) -> None:
-        del self, config, deliver
+    ) -> BoardMessageDispatchResult:
+        del self, board, deliver
         sent_messages.append(
             {
-                "session_id": session_key,
-                "agent_name": agent_name,
+                "session_id": agent.openclaw_session_id or "",
+                "agent_name": agent.name,
                 "message": message,
             },
         )
-        return None
+        return BoardMessageDispatchResult(attempted=True, delivered=True)
 
     monkeypatch.setattr(
         board_webhooks,
@@ -166,8 +166,8 @@ async def test_ingest_board_webhook_stores_payload_and_enqueues_for_lead_dispatc
     )
     monkeypatch.setattr(
         board_webhooks.GatewayDispatchService,
-        "try_send_agent_message",
-        _fake_try_send_agent_message,
+        "try_send_board_agent_message",
+        _fake_try_send_board_agent_message,
     )
 
     try:
@@ -178,7 +178,12 @@ async def test_ingest_board_webhook_stores_payload_and_enqueues_for_lead_dispatc
             response = await client.post(
                 f"/api/v1/boards/{board.id}/webhooks/{webhook.id}",
                 json={"event": "deploy", "service": "api"},
-                headers={"X-Signature": "sha256=abc123"},
+                headers={
+                    "X-Signature": "sha256=abc123",
+                    "X-GitHub-Event": "push",
+                    "X-Auth-Token": "secret-token",
+                    "X-Request-Id": "req-123",
+                },
             )
 
         assert response.status_code == 202
@@ -196,7 +201,10 @@ async def test_ingest_board_webhook_stores_payload_and_enqueues_for_lead_dispatc
             assert len(payloads) == 1
             assert payloads[0].payload == {"event": "deploy", "service": "api"}
             assert payloads[0].headers is not None
-            assert payloads[0].headers.get("x-signature") == "sha256=abc123"
+            assert payloads[0].headers.get("x-github-event") == "push"
+            assert payloads[0].headers.get("x-request-id") == "req-123"
+            assert "x-signature" not in payloads[0].headers
+            assert "x-auth-token" not in payloads[0].headers
             assert payloads[0].headers.get("content-type") == "application/json"
 
             memory_items = (
@@ -237,23 +245,22 @@ async def test_ingest_board_webhook_rejects_disabled_endpoint(
     async with session_maker() as session:
         board, webhook = await _seed_webhook(session, enabled=False)
 
-    async def _fake_try_send_agent_message(
+    async def _fake_try_send_board_agent_message(
         self: board_webhooks.GatewayDispatchService,
+        board: Board,
         *,
-        session_key: str,
-        config: object,
-        agent_name: str,
+        agent: Agent,
         message: str,
         deliver: bool = False,
-    ) -> None:
-        del self, session_key, config, agent_name, deliver
+    ) -> BoardMessageDispatchResult:
+        del self, board, agent, deliver
         sent_messages.append(message)
-        return None
+        return BoardMessageDispatchResult(attempted=True, delivered=True)
 
     monkeypatch.setattr(
         board_webhooks.GatewayDispatchService,
-        "try_send_agent_message",
-        _fake_try_send_agent_message,
+        "try_send_board_agent_message",
+        _fake_try_send_board_agent_message,
     )
 
     try:

@@ -64,6 +64,7 @@ class GatewaySessionService(OpenClawDBService):
     @staticmethod
     def to_resolve_query(
         board_id: str | None,
+        gateway_id: str | None,
         gateway_url: str | None,
         gateway_token: str | None,
         gateway_disable_device_pairing: bool | None = None,
@@ -71,6 +72,7 @@ class GatewaySessionService(OpenClawDBService):
     ) -> GatewayResolveQuery:
         return GatewayResolveQuery(
             board_id=board_id,
+            gateway_id=gateway_id,
             gateway_url=gateway_url,
             gateway_token=gateway_token,
             gateway_disable_device_pairing=gateway_disable_device_pairing,
@@ -100,19 +102,59 @@ class GatewaySessionService(OpenClawDBService):
     ) -> tuple[Board | None, GatewayClientConfig, str | None]:
         self.logger.log(
             TRACE_LEVEL,
-            "gateway.resolve.start board_id=%s gateway_url=%s",
+            "gateway.resolve.start board_id=%s gateway_id=%s gateway_url=%s",
             params.board_id,
+            params.gateway_id,
             params.gateway_url,
         )
+        gateway: Gateway | None = None
+        if params.gateway_id:
+            gateway = await Gateway.objects.filter_by(id=params.gateway_id).first(self.session)
+            if gateway is None or (
+                organization_id is not None and gateway.organization_id != organization_id
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Gateway not found",
+                )
+            resolved_url = (params.gateway_url or gateway.url).strip()
+            if not resolved_url:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="board_id, gateway_id, or gateway_url is required",
+                )
+            token = (
+                (params.gateway_token.strip() if params.gateway_token is not None else None)
+                or gateway.token
+            )
+            allow_insecure_tls = (
+                params.gateway_allow_insecure_tls
+                if params.gateway_allow_insecure_tls is not None
+                else gateway.allow_insecure_tls
+            )
+            disable_device_pairing = (
+                params.gateway_disable_device_pairing
+                if params.gateway_disable_device_pairing is not None
+                else gateway.disable_device_pairing
+            )
+            return (
+                None,
+                GatewayClientConfig(
+                    url=resolved_url,
+                    token=token,
+                    allow_insecure_tls=allow_insecure_tls,
+                    disable_device_pairing=disable_device_pairing,
+                ),
+                None,
+            )
         if params.gateway_url:
             raw_url = params.gateway_url.strip()
             if not raw_url:
                 raise HTTPException(
                     status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                    detail="board_id or gateway_url is required",
+                    detail="board_id, gateway_id, or gateway_url is required",
                 )
             token = (params.gateway_token or "").strip() or None
-            gateway: Gateway | None = None
             can_query_saved_gateway = organization_id is not None and hasattr(self.session, "exec")
             if can_query_saved_gateway and (
                 params.gateway_allow_insecure_tls is None
@@ -145,7 +187,7 @@ class GatewaySessionService(OpenClawDBService):
         if not params.board_id:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail="board_id or gateway_url is required",
+                detail="board_id, gateway_id, or gateway_url is required",
             )
         board = await Board.objects.by_id(params.board_id).first(self.session)
         if board is None:

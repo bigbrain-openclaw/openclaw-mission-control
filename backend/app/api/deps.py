@@ -39,6 +39,8 @@ from app.services.organizations import (
     require_board_access,
 )
 
+_BOARD_AGENT_SCOPE_DETAIL = "Only agents assigned to this board may access board-scoped endpoints."
+
 if TYPE_CHECKING:
     from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -148,7 +150,12 @@ async def get_board_for_actor_read(
     if board is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     if actor.actor_type == "agent":
-        if actor.agent and actor.agent.board_id and actor.agent.board_id != board.id:
+        if actor.agent is None or actor.agent.board_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=_BOARD_AGENT_SCOPE_DETAIL,
+            )
+        if actor.agent.board_id != board.id:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
         return board
     if actor.user is None:
@@ -167,7 +174,12 @@ async def get_board_for_actor_write(
     if board is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     if actor.actor_type == "agent":
-        if actor.agent and actor.agent.board_id and actor.agent.board_id != board.id:
+        if actor.agent is None or actor.agent.board_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=_BOARD_AGENT_SCOPE_DETAIL,
+            )
+        if actor.agent.board_id != board.id:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
         return board
     if actor.user is None:

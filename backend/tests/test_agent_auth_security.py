@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
@@ -163,3 +164,104 @@ async def test_optional_agent_auth_invalid_token_logs_short_prefix_only(
             ("/api/v1/tasks/task-2", "invali"),
         )
     ]
+
+
+@pytest.mark.asyncio
+async def test_get_board_for_actor_read_rejects_boardless_agent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    board_id = uuid4()
+    board = SimpleNamespace(id=board_id)
+
+    class _BoardQuery:
+        async def first(self, _session: object) -> object:
+            return board
+
+    class _FakeBoardManager:
+        def by_id(self, _board_id: object) -> _BoardQuery:
+            return _BoardQuery()
+
+    monkeypatch.setattr(deps.Board, "objects", _FakeBoardManager())
+
+    actor = deps.ActorContext(
+        actor_type="agent",
+        agent=SimpleNamespace(id=uuid4(), board_id=None),
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        await deps.get_board_for_actor_read(
+            str(board_id),
+            session=SimpleNamespace(),  # type: ignore[arg-type]
+            actor=actor,
+        )
+
+    assert exc_info.value.status_code == 403
+    assert exc_info.value.detail == "Only agents assigned to this board may access board-scoped endpoints."
+
+
+@pytest.mark.asyncio
+async def test_get_board_for_actor_write_rejects_boardless_agent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    board_id = uuid4()
+    board = SimpleNamespace(id=board_id)
+
+    class _BoardQuery:
+        async def first(self, _session: object) -> object:
+            return board
+
+    class _FakeBoardManager:
+        def by_id(self, _board_id: object) -> _BoardQuery:
+            return _BoardQuery()
+
+    monkeypatch.setattr(deps.Board, "objects", _FakeBoardManager())
+
+    actor = deps.ActorContext(
+        actor_type="agent",
+        agent=SimpleNamespace(id=uuid4(), board_id=None),
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        await deps.get_board_for_actor_write(
+            str(board_id),
+            session=SimpleNamespace(),  # type: ignore[arg-type]
+            actor=actor,
+        )
+
+    assert exc_info.value.status_code == 403
+    assert exc_info.value.detail == "Only agents assigned to this board may access board-scoped endpoints."
+
+
+@pytest.mark.asyncio
+async def test_get_board_for_actor_read_allows_same_board_agent_without_member_lookup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    board_id = uuid4()
+    board = SimpleNamespace(id=board_id)
+
+    class _BoardQuery:
+        async def first(self, _session: object) -> object:
+            return board
+
+    class _FakeBoardManager:
+        def by_id(self, _board_id: object) -> _BoardQuery:
+            return _BoardQuery()
+
+    async def _boom_require_board_access(*_: object, **__: object) -> None:
+        raise AssertionError("board member access should not run for agent actors")
+
+    monkeypatch.setattr(deps.Board, "objects", _FakeBoardManager())
+    monkeypatch.setattr(deps, "require_board_access", _boom_require_board_access)
+
+    actor = deps.ActorContext(
+        actor_type="agent",
+        agent=SimpleNamespace(id=uuid4(), board_id=board_id),
+    )
+
+    resolved = await deps.get_board_for_actor_read(
+        str(board_id),
+        session=SimpleNamespace(),  # type: ignore[arg-type]
+        actor=actor,
+    )
+
+    assert resolved is board

@@ -9,7 +9,7 @@ Create Date: 2026-03-03 00:00:00.000000
 from __future__ import annotations
 
 import sqlalchemy as sa
-from alembic import op
+from alembic import context, op
 
 # revision identifiers, used by Alembic.
 revision = "a1b2c3d4e5f6"
@@ -20,6 +20,17 @@ depends_on = None
 
 def upgrade() -> None:
     """Add secret and signature_header columns to board_webhooks table."""
+    if context.is_offline_mode():
+        op.add_column(
+            "board_webhooks",
+            sa.Column("secret", sa.String(), nullable=True),
+        )
+        op.add_column(
+            "board_webhooks",
+            sa.Column("signature_header", sa.String(), nullable=True),
+        )
+        return
+
     bind = op.get_bind()
     inspector = sa.inspect(bind)
     columns = {c["name"] for c in inspector.get_columns("board_webhooks")}
@@ -37,6 +48,11 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Remove secret and signature_header columns from board_webhooks table."""
+    if context.is_offline_mode():
+        op.drop_column("board_webhooks", "signature_header")
+        op.drop_column("board_webhooks", "secret")
+        return
+
     bind = op.get_bind()
     inspector = sa.inspect(bind)
     columns = {c["name"] for c in inspector.get_columns("board_webhooks")}

@@ -13,6 +13,7 @@ import json
 import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Literal, Protocol, TypeVar
 from uuid import UUID, uuid4
 
@@ -22,7 +23,7 @@ from sqlmodel import col, select
 from sse_starlette.sse import EventSourceResponse
 
 from app.core.agent_tokens import verify_agent_token
-from app.core.logging import TRACE_LEVEL
+from app.core.logging import TRACE_LEVEL, get_logger
 from app.core.time import utcnow
 from app.db import crud
 from app.db.pagination import paginate
@@ -38,14 +39,26 @@ from app.models.organizations import Organization
 from app.models.tasks import Task
 from app.schemas.agents import (
     AgentCreate,
+    AgentExpertPreviewRequest,
+    AgentExpertPreviewResponse,
+    AgentExpertSeedCreatePayload,
     AgentHeartbeat,
     AgentHeartbeatCreate,
+    AgentPersonaMatchRequest,
+    AgentPersonaMatchResponse,
+    AgentPersonaSuggestion,
+    AgentPreviewDoc,
     AgentRead,
     AgentUpdate,
 )
 from app.schemas.common import OkResponse
 from app.schemas.gateways import GatewayTemplatesSyncError, GatewayTemplatesSyncResult
 from app.services.activity_log import record_activity
+from app.services.openclaw.agency_personas import (
+    build_expert_seed_config,
+    load_agency_persona,
+    suggest_agency_personas,
+)
 from app.services.openclaw.constants import (
     _TOOLS_KV_RE,
     DEFAULT_HEARTBEAT_CONFIG,
@@ -61,11 +74,7 @@ from app.services.openclaw.gateway_resolver import (
     require_gateway_for_board,
 )
 from app.services.openclaw.gateway_rpc import GatewayConfig as GatewayClientConfig
-from app.services.openclaw.gateway_rpc import (
-    OpenClawGatewayError,
-    ensure_session,
-    send_message,
-)
+from app.services.openclaw.gateway_rpc import OpenClawGatewayError, ensure_session, send_message
 from app.services.openclaw.internal.agent_key import agent_key as _agent_key
 from app.services.openclaw.internal.retry import GatewayBackoff
 from app.services.openclaw.internal.session_keys import (
@@ -75,8 +84,12 @@ from app.services.openclaw.internal.session_keys import (
 from app.services.openclaw.lifecycle_orchestrator import AgentLifecycleOrchestrator
 from app.services.openclaw.policies import OpenClawAuthorizationPolicy
 from app.services.openclaw.provisioning import (
+    BoardAgentLifecycleManager,
+    GatewayControlPlane,
     OpenClawGatewayControlPlane,
     OpenClawGatewayProvisioner,
+    _render_agent_files,
+    _workspace_path,
 )
 from app.services.openclaw.shared import GatewayAgentIdentity
 from app.services.organizations import (
@@ -101,6 +114,7 @@ if TYPE_CHECKING:
 
 
 _T = TypeVar("_T")
+logger = get_logger(__name__)
 
 
 @dataclass(frozen=True)
@@ -135,6 +149,57 @@ class LeadAgentRequest:
     config: GatewayClientConfig
     user: User | None
     options: LeadAgentOptions = field(default_factory=LeadAgentOptions)
+
+
+class _PreviewControlPlane(GatewayControlPlane):
+    """No-op control plane used for render-only onboarding previews."""
+
+    async def health(self) -> object:
+        msg = "Preview control plane does not provide gateway health"
+        raise NotImplementedError(msg)
+
+    async def ensure_agent_session(self, session_key: str, *, label: str | None = None) -> None:
+        msg = "Preview control plane does not create sessions"
+        raise NotImplementedError(msg)
+
+    async def reset_agent_session(self, session_key: str) -> None:
+        msg = "Preview control plane does not reset sessions"
+        raise NotImplementedError(msg)
+
+    async def delete_agent_session(self, session_key: str) -> None:
+        msg = "Preview control plane does not delete sessions"
+        raise NotImplementedError(msg)
+
+    async def upsert_agent(self, registration: Any) -> None:
+        msg = "Preview control plane does not upsert agents"
+        raise NotImplementedError(msg)
+
+    async def delete_agent(self, agent_id: str, *, delete_files: bool = True) -> None:
+        msg = "Preview control plane does not delete agents"
+        raise NotImplementedError(msg)
+
+    async def list_agent_files(self, agent_id: str) -> dict[str, dict[str, Any]]:
+        msg = "Preview control plane does not list agent files"
+        raise NotImplementedError(msg)
+
+    async def get_agent_file_payload(self, *, agent_id: str, name: str) -> object:
+        msg = "Preview control plane does not read agent files"
+        raise NotImplementedError(msg)
+
+    async def set_agent_file(self, *, agent_id: str, name: str, content: str) -> None:
+        msg = "Preview control plane does not write agent files"
+        raise NotImplementedError(msg)
+
+    async def delete_agent_file(self, *, agent_id: str, name: str) -> None:
+        msg = "Preview control plane does not delete agent files"
+        raise NotImplementedError(msg)
+
+    async def patch_agent_heartbeats(
+        self,
+        entries: list[tuple[str, str, dict[str, Any]]],
+    ) -> None:
+        msg = "Preview control plane does not patch heartbeats"
+        raise NotImplementedError(msg)
 
 
 class OpenClawProvisioningService(OpenClawDBService):
@@ -753,6 +818,66 @@ class AgentLifecycleService(OpenClawDBService):
     def __init__(self, session: AsyncSession) -> None:
         super().__init__(session)
 
+    # --- Local customizations ---
+    @staticmethod
+    def _string_value(value: Any) -> str | None:
+        text = str(value or "").strip()
+        return text or None
+
+    @staticmethod
+    def _as_record(value: Any) -> dict[str, Any]:
+        return value if isinstance(value, dict) else {}
+
+    @staticmethod
+    def _as_record_list(value: Any) -> list[dict[str, Any]]:
+        if not isinstance(value, list):
+            return []
+        return [item for item in value if isinstance(item, dict)]
+
+    @staticmethod
+    def _configured_agent_session_key(agent_id: str) -> str:
+        return f"agent:{agent_id}:main"
+
+    @staticmethod
+    def _session_agent_id(session: dict[str, Any]) -> str | None:
+        direct = AgentLifecycleService._string_value(session.get("agentId"))
+        if direct:
+            return direct
+        key = AgentLifecycleService._string_value(session.get("key"))
+        if not key or not key.startswith("agent:"):
+            return None
+        parts = key.split(":")
+        if len(parts) >= 3 and parts[1].strip():
+            return parts[1].strip()
+        return None
+
+    @staticmethod
+    def _session_updated_at(session: dict[str, Any]) -> datetime | None:
+        raw = session.get("updatedAt")
+        if isinstance(raw, (int, float)):
+            ts = float(raw)
+            if ts > 10_000_000_000:
+                ts = ts / 1000.0
+            if ts > 0:
+                return datetime.fromtimestamp(ts, tz=UTC).replace(tzinfo=None)
+        return None
+
+    @staticmethod
+    def _extract_model_label(agent_cfg: dict[str, Any], defaults: dict[str, Any]) -> str | None:
+        model_cfg = agent_cfg.get("model")
+        if isinstance(model_cfg, str):
+            return model_cfg.strip() or None
+        if isinstance(model_cfg, dict):
+            primary = AgentLifecycleService._string_value(model_cfg.get("primary"))
+            if primary:
+                return primary
+        default_model = defaults.get("model")
+        if isinstance(default_model, str):
+            return default_model.strip() or None
+        if isinstance(default_model, dict):
+            return AgentLifecycleService._string_value(default_model.get("primary"))
+        return None
+
     @staticmethod
     def parse_since(value: str | None) -> datetime | None:
         if not value:
@@ -796,14 +921,25 @@ class AgentLifecycleService(OpenClawDBService):
         return board_agent_session_key(agent.id)
 
     @classmethod
-    def workspace_path(cls, agent_name: str, workspace_root: str | None) -> str:
+    def workspace_path(
+        cls,
+        agent_name: str,
+        workspace_root: str | None,
+        *,
+        session_key: str | None = None,
+    ) -> str:
         if not workspace_root:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Gateway workspace_root is required",
             )
         root = workspace_root.rstrip("/")
-        return f"{root}/workspace-{cls.slugify(agent_name)}"
+        agent_key = _agent_key(
+            SimpleNamespace(name=agent_name, openclaw_session_id=session_key),
+        )
+        if agent_key.startswith("mc-gateway-"):
+            agent_key = agent_key.removeprefix("mc-")
+        return f"{root}/workspace-{cls.slugify(agent_key)}"
 
     async def require_board(
         self,
@@ -979,6 +1115,132 @@ class AgentLifecycleService(OpenClawDBService):
             return AgentCreate(**{**payload.model_dump(), "board_id": board_id})
 
         return payload
+
+    async def match_agent_personas(
+        self,
+        *,
+        payload: AgentPersonaMatchRequest,
+        actor: ActorContextLike,
+    ) -> AgentPersonaMatchResponse:
+        if payload.board_id is not None:
+            await self.coerce_agent_create_payload(
+                AgentCreate(name="Expert Persona Preview", board_id=payload.board_id),
+                actor,
+            )
+        suggestions = suggest_agency_personas(payload.description, limit=payload.limit)
+        return AgentPersonaMatchResponse(
+            items=[
+                AgentPersonaSuggestion(
+                    path=item.path,
+                    relative_path=item.relative_path,
+                    category=item.category,
+                    slug=item.slug,
+                    name=item.name,
+                    description=item.description,
+                    emoji=item.emoji,
+                    vibe=item.vibe,
+                    color=item.color,
+                    score=item.score,
+                    reason=item.reason,
+                    matched_terms=list(item.matched_terms),
+                )
+                for item in suggestions
+            ],
+        )
+
+    async def preview_expert_seed(
+        self,
+        *,
+        payload: AgentExpertPreviewRequest,
+        actor: ActorContextLike,
+    ) -> AgentExpertPreviewResponse:
+        provisional_create = await self.coerce_agent_create_payload(
+            AgentCreate(
+                name=payload.name,
+                board_id=payload.board_id,
+                heartbeat_config=payload.heartbeat_config,
+                seed_id=payload.seed_id,
+            ),
+            actor,
+        )
+        if provisional_create.board_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Board selection is required before previewing an expert agent.",
+            )
+
+        board = await self.require_board(
+            provisional_create.board_id,
+            user=actor.user if actor.actor_type == "user" else None,
+            write=actor.actor_type == "user",
+        )
+        gateway, _client_config = await self.require_gateway(board)
+        persona = load_agency_persona(payload.persona_path)
+        seed_config = build_expert_seed_config(persona=persona, description=payload.description)
+        seed_id = payload.seed_id or provisional_create.seed_id or uuid4()
+        heartbeat_config = provisional_create.heartbeat_config or DEFAULT_HEARTBEAT_CONFIG.copy()
+
+        preview_agent = Agent(
+            id=seed_id,
+            name=provisional_create.name,
+            board_id=board.id,
+            gateway_id=gateway.id,
+            status=provisional_create.status,
+            heartbeat_config=heartbeat_config,
+            identity_profile=seed_config.identity_profile,
+            identity_template=None,
+            soul_template=seed_config.soul_template,
+            openclaw_session_id=board_agent_session_key(seed_id),
+            is_board_lead=False,
+        )
+        manager = BoardAgentLifecycleManager(gateway, _PreviewControlPlane())
+        preview_user = actor.user if actor.actor_type == "user" else None
+        context = manager._build_context(
+            agent=preview_agent,
+            auth_token="__MISSION_CONTROL_AGENT_TOKEN_PREVIEW__",
+            user=preview_user,
+            board=board,
+        )
+        context = await manager._augment_context(agent=preview_agent, context=context)
+        rendered = _render_agent_files(
+            context,
+            preview_agent,
+            manager._file_names(preview_agent),
+            include_bootstrap=False,
+            template_overrides=manager._template_overrides(preview_agent),
+        )
+        preview_doc_names = ["SOUL.md", "AGENTS.md", "IDENTITY.md", "MEMORY.md"]
+        docs = [
+            AgentPreviewDoc(name=name, content=rendered[name])
+            for name in preview_doc_names
+            if name in rendered
+        ]
+
+        return AgentExpertPreviewResponse(
+            seed_id=seed_id,
+            workspace_path=_workspace_path(preview_agent, gateway.workspace_root),
+            persona=AgentPersonaSuggestion(
+                path=persona.path,
+                relative_path=persona.relative_path,
+                category=persona.category,
+                slug=persona.slug,
+                name=persona.name,
+                description=persona.description,
+                emoji=persona.emoji,
+                vibe=persona.vibe,
+                color=persona.color,
+                score=0,
+                reason="Selected persona for expert onboarding preview.",
+                matched_terms=[],
+            ),
+            docs=docs,
+            create_payload=AgentExpertSeedCreatePayload(
+                seed_id=seed_id,
+                identity_profile=seed_config.identity_profile,
+                identity_template=None,
+                soul_template=seed_config.soul_template,
+            ),
+        )
 
     async def count_non_lead_agents_for_board(
         self,
@@ -1561,7 +1823,10 @@ class AgentLifecycleService(OpenClawDBService):
         )
         await self.enforce_board_spawn_limit_for_lead(board=board, actor=actor)
         gateway, _client_config = await self.require_gateway(board)
-        data = payload.model_dump()
+        data = payload.model_dump(exclude_none=True)
+        seed_id = data.pop("seed_id", None)
+        if seed_id is not None:
+            data["id"] = seed_id
         data["gateway_id"] = gateway.id
         requested_name = (data.get("name") or "").strip()
         await self.ensure_unique_agent_name(

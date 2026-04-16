@@ -11,6 +11,7 @@ import {
 
 import { TaskCard } from "@/components/molecules/TaskCard";
 import { parseApiDatetime } from "@/lib/datetime";
+import type { TaskRoadmapSummary } from "@/lib/mission-control-roadmap-fields";
 import { cn } from "@/lib/utils";
 
 type TaskStatus = "inbox" | "in_progress" | "review" | "done";
@@ -29,6 +30,7 @@ type Task = {
   depends_on_task_ids?: string[];
   blocked_by_task_ids?: string[];
   is_blocked?: boolean;
+  roadmap_summary?: TaskRoadmapSummary | null;
 };
 
 type TaskBoardProps = {
@@ -366,8 +368,9 @@ export const TaskBoard = memo(function TaskBoard({
       className={cn(
         // Mobile-first: stack columns vertically to avoid horizontal scrolling.
         "grid grid-cols-1 gap-4 overflow-x-hidden pb-6",
-        // Desktop/tablet: switch back to horizontally scrollable kanban columns.
-        "sm:grid-flow-col sm:auto-cols-[minmax(260px,320px)] sm:grid-cols-none sm:overflow-x-auto",
+        // Wider desktops: switch back to horizontally scrollable kanban columns.
+        // On medium laptop widths, stacked columns are easier to scan than clipped slivers.
+        "xl:grid-flow-col xl:auto-cols-[minmax(260px,320px)] xl:grid-cols-none xl:overflow-x-auto",
       )}
     >
       {columns.map((column) => {
@@ -420,8 +423,8 @@ export const TaskBoard = memo(function TaskBoard({
             className={cn(
               // On mobile, columns are stacked, so avoid forcing tall fixed heights.
               "kanban-column min-h-0",
-              // On larger screens, keep columns tall to reduce empty space during drag.
-              "sm:min-h-[calc(100vh-260px)]",
+              // On wider screens, keep columns tall to reduce empty space during drag.
+              "xl:min-h-[calc(100vh-260px)]",
               activeColumn === column.status &&
                 !readOnly &&
                 "ring-2 ring-slate-200",
@@ -430,7 +433,7 @@ export const TaskBoard = memo(function TaskBoard({
             onDragOver={readOnly ? undefined : handleDragOver(column.status)}
             onDragLeave={readOnly ? undefined : handleDragLeave(column.status)}
           >
-            <div className="column-header z-10 rounded-t-xl border border-b-0 border-slate-200 bg-white px-4 py-3 sm:sticky sm:top-0 sm:bg-white/80 sm:backdrop-blur">
+            <div className="column-header z-10 rounded-t-xl border border-b-0 border-slate-200 bg-white px-4 py-3 xl:sticky xl:top-0 xl:bg-white/80 xl:backdrop-blur">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <span className={cn("h-2 w-2 rounded-full", column.dot)} />
@@ -504,6 +507,7 @@ export const TaskBoard = memo(function TaskBoard({
                         tags={task.tags}
                         isBlocked={task.is_blocked}
                         blockedByCount={task.blocked_by_task_ids?.length ?? 0}
+                        roadmapSummary={task.roadmap_summary}
                         onClick={() => onTaskSelect?.(task)}
                         draggable={!readOnly && !task.is_blocked}
                         isDragging={draggingId === task.id}

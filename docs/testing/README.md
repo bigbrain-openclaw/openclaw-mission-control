@@ -27,8 +27,19 @@ Or from `backend/`:
 
 ```bash
 cd backend
-uv run pytest
+uv run --extra dev pytest
 ```
+
+Use `--extra dev` for backend-local test runs so async pytest support and the rest of the backend dev toolchain come from the repo's declared dev dependencies.
+
+For targeted frontend regressions, prefer:
+
+```bash
+cd frontend
+npm run test:targeted -- src/auth/returnBackUrl.test.ts src/auth/redirects.test.ts
+```
+
+That skips the global coverage gate, which is useful when you only want a narrow verification pass.
 
 Notes:
 

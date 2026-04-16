@@ -108,7 +108,7 @@ class OpenClawAuthorizationPolicy:
         target: Agent | None,
         board: Board,
     ) -> Agent:
-        if target is None or (target.board_id and target.board_id != board.id):
+        if target is None or target.board_id != board.id:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
         return target
 

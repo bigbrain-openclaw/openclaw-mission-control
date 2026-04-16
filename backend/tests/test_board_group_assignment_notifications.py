@@ -14,7 +14,7 @@ from app.models.agents import Agent
 from app.models.board_groups import BoardGroup
 from app.models.boards import Board
 from app.schemas.boards import BoardUpdate
-from app.services.openclaw.gateway_rpc import GatewayConfig as GatewayClientConfig
+from app.services.openclaw.gateway_dispatch import BoardMessageDispatchResult
 from app.services.openclaw.gateway_rpc import OpenClawGatewayError
 
 
@@ -353,34 +353,44 @@ async def test_notify_agents_on_board_group_addition_fanout_and_records_results(
     class _FakeAgentModel:
         objects = _FakeAgentObjects()
 
-    async def _fake_optional_gateway_config_for_board(
+    async def _fake_try_send_board_agent_message(
         self: boards.GatewayDispatchService,
-        target_board: Board,
-    ) -> GatewayClientConfig:
+        board: Board,
+        *,
+        agent: Agent,
+        message: str,
+        deliver: bool = False,
+    ) -> BoardMessageDispatchResult:
         _ = self
-        return GatewayClientConfig(url=f"ws://gateway.example/ws/{target_board.id}", token=None)
-
-    async def _fake_try_send_agent_message(
-        self: boards.GatewayDispatchService,
-        **kwargs: Any,
-    ) -> OpenClawGatewayError | None:
-        _ = self
-        sent.append(kwargs)
-        if kwargs["session_key"] == "agent:worker:session":
-            return OpenClawGatewayError("gateway down")
-        return None
+        if agent.openclaw_session_id is None:
+            return BoardMessageDispatchResult(
+                attempted=False,
+                delivered=False,
+                skip_reason="missing_session",
+            )
+        sent.append(
+            {
+                "board": board,
+                "agent_name": agent.name,
+                "session_key": agent.openclaw_session_id,
+                "message": message,
+                "deliver": deliver,
+            }
+        )
+        if agent.openclaw_session_id == "agent:worker:session":
+            return BoardMessageDispatchResult(
+                attempted=True,
+                delivered=False,
+                error=OpenClawGatewayError("gateway down"),
+            )
+        return BoardMessageDispatchResult(attempted=True, delivered=True)
 
     monkeypatch.setattr(boards, "Agent", _FakeAgentModel)
     monkeypatch.setattr(boards, "Board", _FakeBoardModel)
     monkeypatch.setattr(
         boards.GatewayDispatchService,
-        "optional_gateway_config_for_board",
-        _fake_optional_gateway_config_for_board,
-    )
-    monkeypatch.setattr(
-        boards.GatewayDispatchService,
-        "try_send_agent_message",
-        _fake_try_send_agent_message,
+        "try_send_board_agent_message",
+        _fake_try_send_board_agent_message,
     )
 
     await boards._notify_agents_on_board_group_addition(
@@ -461,32 +471,32 @@ async def test_notify_agents_on_board_group_removal_fanout_and_records_results(
     class _FakeAgentModel:
         objects = _FakeAgentObjects()
 
-    async def _fake_optional_gateway_config_for_board(
+    async def _fake_try_send_board_agent_message(
         self: boards.GatewayDispatchService,
-        target_board: Board,
-    ) -> GatewayClientConfig:
+        board: Board,
+        *,
+        agent: Agent,
+        message: str,
+        deliver: bool = False,
+    ) -> BoardMessageDispatchResult:
         _ = self
-        return GatewayClientConfig(url=f"ws://gateway.example/ws/{target_board.id}", token=None)
-
-    async def _fake_try_send_agent_message(
-        self: boards.GatewayDispatchService,
-        **kwargs: Any,
-    ) -> OpenClawGatewayError | None:
-        _ = self
-        sent.append(kwargs)
-        return None
+        sent.append(
+            {
+                "board": board,
+                "agent_name": agent.name,
+                "session_key": agent.openclaw_session_id,
+                "message": message,
+                "deliver": deliver,
+            }
+        )
+        return BoardMessageDispatchResult(attempted=True, delivered=True)
 
     monkeypatch.setattr(boards, "Agent", _FakeAgentModel)
     monkeypatch.setattr(boards, "Board", _FakeBoardModel)
     monkeypatch.setattr(
         boards.GatewayDispatchService,
-        "optional_gateway_config_for_board",
-        _fake_optional_gateway_config_for_board,
-    )
-    monkeypatch.setattr(
-        boards.GatewayDispatchService,
-        "try_send_agent_message",
-        _fake_try_send_agent_message,
+        "try_send_board_agent_message",
+        _fake_try_send_board_agent_message,
     )
 
     await boards._notify_agents_on_board_group_removal(

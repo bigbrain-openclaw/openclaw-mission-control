@@ -22,8 +22,12 @@ import type {
 
 import type {
   AgentCreate,
+  AgentExpertPreviewRequest,
+  AgentExpertPreviewResponse,
   AgentHeartbeat,
   AgentHeartbeatCreate,
+  AgentPersonaMatchRequest,
+  AgentPersonaMatchResponse,
   AgentRead,
   AgentUpdate,
   HTTPValidationError,
@@ -489,6 +493,261 @@ export const useHeartbeatOrCreateAgentApiV1AgentsHeartbeatPost = <
 > => {
   return useMutation(
     getHeartbeatOrCreateAgentApiV1AgentsHeartbeatPostMutationOptions(options),
+    queryClient,
+  );
+};
+/**
+ * Return best-fit expert personas for a proposed agent description.
+ * @summary Match Agent Personas
+ */
+export type matchAgentPersonasApiV1AgentsPersonaMatchPostResponse200 = {
+  data: AgentPersonaMatchResponse;
+  status: 200;
+};
+
+export type matchAgentPersonasApiV1AgentsPersonaMatchPostResponse422 = {
+  data: HTTPValidationError;
+  status: 422;
+};
+
+export type matchAgentPersonasApiV1AgentsPersonaMatchPostResponseSuccess =
+  matchAgentPersonasApiV1AgentsPersonaMatchPostResponse200 & {
+    headers: Headers;
+  };
+export type matchAgentPersonasApiV1AgentsPersonaMatchPostResponseError =
+  matchAgentPersonasApiV1AgentsPersonaMatchPostResponse422 & {
+    headers: Headers;
+  };
+
+export type matchAgentPersonasApiV1AgentsPersonaMatchPostResponse =
+  | matchAgentPersonasApiV1AgentsPersonaMatchPostResponseSuccess
+  | matchAgentPersonasApiV1AgentsPersonaMatchPostResponseError;
+
+export const getMatchAgentPersonasApiV1AgentsPersonaMatchPostUrl = () => {
+  return `/api/v1/agents/persona-match`;
+};
+
+export const matchAgentPersonasApiV1AgentsPersonaMatchPost = async (
+  agentPersonaMatchRequest: AgentPersonaMatchRequest,
+  options?: RequestInit,
+): Promise<matchAgentPersonasApiV1AgentsPersonaMatchPostResponse> => {
+  return customFetch<matchAgentPersonasApiV1AgentsPersonaMatchPostResponse>(
+    getMatchAgentPersonasApiV1AgentsPersonaMatchPostUrl(),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(agentPersonaMatchRequest),
+    },
+  );
+};
+
+export const getMatchAgentPersonasApiV1AgentsPersonaMatchPostMutationOptions = <
+  TError = HTTPValidationError,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof matchAgentPersonasApiV1AgentsPersonaMatchPost>>,
+    TError,
+    { data: AgentPersonaMatchRequest },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof matchAgentPersonasApiV1AgentsPersonaMatchPost>>,
+  TError,
+  { data: AgentPersonaMatchRequest },
+  TContext
+> => {
+  const mutationKey = ["matchAgentPersonasApiV1AgentsPersonaMatchPost"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof matchAgentPersonasApiV1AgentsPersonaMatchPost>>,
+    { data: AgentPersonaMatchRequest }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return matchAgentPersonasApiV1AgentsPersonaMatchPost(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type MatchAgentPersonasApiV1AgentsPersonaMatchPostMutationResult =
+  NonNullable<
+    Awaited<ReturnType<typeof matchAgentPersonasApiV1AgentsPersonaMatchPost>>
+  >;
+export type MatchAgentPersonasApiV1AgentsPersonaMatchPostMutationBody =
+  AgentPersonaMatchRequest;
+export type MatchAgentPersonasApiV1AgentsPersonaMatchPostMutationError =
+  HTTPValidationError;
+
+/**
+ * @summary Match Agent Personas
+ */
+export const useMatchAgentPersonasApiV1AgentsPersonaMatchPost = <
+  TError = HTTPValidationError,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof matchAgentPersonasApiV1AgentsPersonaMatchPost>>,
+      TError,
+      { data: AgentPersonaMatchRequest },
+      TContext
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof matchAgentPersonasApiV1AgentsPersonaMatchPost>>,
+  TError,
+  { data: AgentPersonaMatchRequest },
+  TContext
+> => {
+  return useMutation(
+    getMatchAgentPersonasApiV1AgentsPersonaMatchPostMutationOptions(options),
+    queryClient,
+  );
+};
+/**
+ * Preview the workspace docs and resolved payload for expert-seeded agent creation.
+ * @summary Preview Expert Seed
+ */
+export type previewExpertSeedApiV1AgentsPreviewExpertSeedPostResponse200 = {
+  data: AgentExpertPreviewResponse;
+  status: 200;
+};
+
+export type previewExpertSeedApiV1AgentsPreviewExpertSeedPostResponse422 = {
+  data: HTTPValidationError;
+  status: 422;
+};
+
+export type previewExpertSeedApiV1AgentsPreviewExpertSeedPostResponseSuccess =
+  previewExpertSeedApiV1AgentsPreviewExpertSeedPostResponse200 & {
+    headers: Headers;
+  };
+export type previewExpertSeedApiV1AgentsPreviewExpertSeedPostResponseError =
+  previewExpertSeedApiV1AgentsPreviewExpertSeedPostResponse422 & {
+    headers: Headers;
+  };
+
+export type previewExpertSeedApiV1AgentsPreviewExpertSeedPostResponse =
+  | previewExpertSeedApiV1AgentsPreviewExpertSeedPostResponseSuccess
+  | previewExpertSeedApiV1AgentsPreviewExpertSeedPostResponseError;
+
+export const getPreviewExpertSeedApiV1AgentsPreviewExpertSeedPostUrl = () => {
+  return `/api/v1/agents/preview-expert-seed`;
+};
+
+export const previewExpertSeedApiV1AgentsPreviewExpertSeedPost = async (
+  agentExpertPreviewRequest: AgentExpertPreviewRequest,
+  options?: RequestInit,
+): Promise<previewExpertSeedApiV1AgentsPreviewExpertSeedPostResponse> => {
+  return customFetch<previewExpertSeedApiV1AgentsPreviewExpertSeedPostResponse>(
+    getPreviewExpertSeedApiV1AgentsPreviewExpertSeedPostUrl(),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(agentExpertPreviewRequest),
+    },
+  );
+};
+
+export const getPreviewExpertSeedApiV1AgentsPreviewExpertSeedPostMutationOptions =
+  <TError = HTTPValidationError, TContext = unknown>(options?: {
+    mutation?: UseMutationOptions<
+      Awaited<
+        ReturnType<typeof previewExpertSeedApiV1AgentsPreviewExpertSeedPost>
+      >,
+      TError,
+      { data: AgentExpertPreviewRequest },
+      TContext
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  }): UseMutationOptions<
+    Awaited<
+      ReturnType<typeof previewExpertSeedApiV1AgentsPreviewExpertSeedPost>
+    >,
+    TError,
+    { data: AgentExpertPreviewRequest },
+    TContext
+  > => {
+    const mutationKey = ["previewExpertSeedApiV1AgentsPreviewExpertSeedPost"];
+    const { mutation: mutationOptions, request: requestOptions } = options
+      ? options.mutation &&
+        "mutationKey" in options.mutation &&
+        options.mutation.mutationKey
+        ? options
+        : { ...options, mutation: { ...options.mutation, mutationKey } }
+      : { mutation: { mutationKey }, request: undefined };
+
+    const mutationFn: MutationFunction<
+      Awaited<
+        ReturnType<typeof previewExpertSeedApiV1AgentsPreviewExpertSeedPost>
+      >,
+      { data: AgentExpertPreviewRequest }
+    > = (props) => {
+      const { data } = props ?? {};
+
+      return previewExpertSeedApiV1AgentsPreviewExpertSeedPost(
+        data,
+        requestOptions,
+      );
+    };
+
+    return { mutationFn, ...mutationOptions };
+  };
+
+export type PreviewExpertSeedApiV1AgentsPreviewExpertSeedPostMutationResult =
+  NonNullable<
+    Awaited<
+      ReturnType<typeof previewExpertSeedApiV1AgentsPreviewExpertSeedPost>
+    >
+  >;
+export type PreviewExpertSeedApiV1AgentsPreviewExpertSeedPostMutationBody =
+  AgentExpertPreviewRequest;
+export type PreviewExpertSeedApiV1AgentsPreviewExpertSeedPostMutationError =
+  HTTPValidationError;
+
+/**
+ * @summary Preview Expert Seed
+ */
+export const usePreviewExpertSeedApiV1AgentsPreviewExpertSeedPost = <
+  TError = HTTPValidationError,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<
+        ReturnType<typeof previewExpertSeedApiV1AgentsPreviewExpertSeedPost>
+      >,
+      TError,
+      { data: AgentExpertPreviewRequest },
+      TContext
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof previewExpertSeedApiV1AgentsPreviewExpertSeedPost>>,
+  TError,
+  { data: AgentExpertPreviewRequest },
+  TContext
+> => {
+  return useMutation(
+    getPreviewExpertSeedApiV1AgentsPreviewExpertSeedPostMutationOptions(
+      options,
+    ),
     queryClient,
   );
 };
